@@ -1,6 +1,6 @@
 import { AudioCapture, microphoneError } from './audio/capture.js';
 import { amplitudeToDb, relativeIntensity } from './dsp/onset-detector.js';
-import { Session, formatDuration } from './model/session.js';
+import { Session, formatDuration } from './model/session.js?v=0.1.1';
 import { readSensitivity, saveSensitivity, readHistory, saveSummary, clearHistory } from './model/storage.js';
 import { Timeline } from './ui/timeline.js';
 

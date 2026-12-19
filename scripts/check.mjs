@@ -13,7 +13,7 @@ for (const file of await files('docs')) {
   const source = await readFile(file, 'utf8');
   for (const match of source.matchAll(/(?:from\s+|src=|href=)["'](\.[^"']+)["']/g)) {
     if (match[1].endsWith('/')) continue;
-    await readFile(path.resolve(path.dirname(file), match[1]));
+    await readFile(path.resolve(path.dirname(file), match[1].split(/[?#]/)[0]));
   }
 }
 console.log('Syntax and local asset references passed.');

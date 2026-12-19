@@ -44,3 +44,9 @@ test('a stale start cannot stop a later successful capture',async()=>{
   }finally{mock.restore();}
 });
 test('permission errors give a recovery action',()=>{assert.match(microphoneError({name:'NotAllowedError'}),/allow Microphone/);assert.match(microphoneError({name:'NotReadableError'}),/Close other/);});
+test('initially muted tracks can warm up and transient mute is recoverable',async()=>{
+  const source=stream();source.track.muted=true;const messages=[],interruptions=[];const mock=install(async()=>source);
+  try {const capture=new AudioCapture(m=>messages.push(m),m=>interruptions.push(m));await capture.start(55);
+    source.track.onmute();source.track.onunmute();assert.deepEqual(messages.map(m=>m.type),['input-muted','input-resumed']);assert.equal(interruptions.length,0);await capture.stop();
+  }finally{mock.restore();}
+});

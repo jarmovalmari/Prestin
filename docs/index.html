@@ -7,8 +7,8 @@
   <meta name="description" content="Live acoustic drum analysis.">
   <title>Prestin</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=0.1.1">
-  <script type="module" src="./app.js?v=0.1.1"></script>
+  <link rel="stylesheet" href="./styles.css?v=0.2.0">
+  <script type="module" src="./app.js?v=0.2.0"></script>
 </head>
 <body>
   <main>
@@ -18,30 +18,40 @@
       <div id="status" class="sr-only" role="status"><span id="status-text">Stopped</span></div>
     </header>
     <div id="message" class="message" role="alert" hidden></div>
-    <section class="practice-panel" aria-label="Live practice">
-      <div class="metrics">
-        <div class="metric"><span class="metric-label">Detected hits</span><div class="number accent" id="hit-count">0</div></div>
-        <div class="metric"><span class="metric-label">Time</span><div class="number" id="duration">00:00</div></div>
-        <div class="metric"><span class="metric-label">Relative intensity</span><div class="number" id="intensity">—</div></div>
-      </div>
-      <div class="timeline-wrap"><canvas id="timeline" role="img" aria-label="Detected hits over the last eight seconds. Taller marks indicate higher relative microphone intensity."></canvas></div>
-      <div class="input-section">
-        <div class="input-heading"><span>Input</span><span id="input-value">—</span></div>
-        <div id="input-meter" class="meter" role="meter" aria-label="Microphone peak level in decibels relative to full scale" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"><div id="meter-fill"></div><span class="meter-limit"></span></div>
-        <div id="clip-status" role="status"></div>
-      </div>
-      <div class="sensitivity-section">
-        <div class="sensitivity-heading"><label for="sensitivity">Sensitivity</label><output id="sensitivity-value" for="sensitivity">55</output></div>
-        <input id="sensitivity" type="range" min="0" max="100" value="55" step="1">
-      </div>
+    <section class="reference-controls" aria-label="Timing reference">
+      <label class="click-switch"><input id="click-enabled" type="checkbox">Click <span class="muted">· headphones</span></label>
+      <label class="bpm-control"><input id="bpm" type="number" min="40" max="240" step="1" value="120" aria-label="Metronome BPM"><span>BPM</span></label>
+      <select id="subdivision" aria-label="Timing grid"><option value="1">1/4</option><option value="2" selected>1/8</option><option value="3">Triplets</option><option value="4">1/16</option></select>
     </section>
-    <details class="details"><summary>Details</summary>
+    <div class="reference-status"><span id="reference-label">Click off · activity only</span><button id="align-center" class="text-button" type="button" disabled>Set center</button></div>
+    <section id="calibration" class="calibration" aria-label="Kit calibration" hidden>
+      <div class="card-heading"><h2 id="calibration-title">Bass drum</h2><button id="cancel-calibration" class="text-button" type="button">Cancel</button></div>
+      <p id="calibration-prompt">Play 6 isolated hits, one at a time.</p><div class="card-heading"><output id="calibration-progress" aria-live="polite">0 / 6</output><button id="next-instrument" class="primary" type="button" disabled>Next</button></div>
+    </section>
+    <section class="timing-lanes" aria-label="Instrument timing">
+      <div class="axis" id="timing-axis"><span id="axis-left">Recent hits</span><span id="axis-center"></span><span id="axis-right">Now</span></div>
+      <section class="lane hat"><div class="lane-header"><h2>Hi-hat</h2><span id="hat-stats">—</span></div><canvas id="hat-lane" role="img" aria-label="Hi-hat hit timing"></canvas></section>
+      <section class="lane snare"><div class="lane-header"><h2>Snare</h2><span id="snare-stats">—</span></div><canvas id="snare-lane" role="img" aria-label="Snare hit timing"></canvas></section>
+      <section class="lane kick"><div class="lane-header"><h2>Bass drum</h2><span id="kick-stats">—</span></div><canvas id="kick-lane" role="img" aria-label="Bass drum hit timing"></canvas></section>
+      <div class="session-meta"><span><span id="hit-count">0</span> hits · <span id="duration">00:00</span></span><span id="unknown-count">0 unclassified</span></div>
+    </section>
+    <div class="kit-controls"><span id="kit-status">Kit not calibrated</span><button id="calibrate-kit" class="text-button" type="button">Calibrate kit</button></div>
+    <details class="details"><summary>Settings &amp; details</summary>
+      <label class="setting-row">Input labels<select id="label-mode"><option value="auto">Auto · calibrated kit</option><option value="hat">Hi-hat only · manual</option><option value="snare">Snare only · manual</option><option value="kick">Bass drum only · manual</option></select></label>
+      <label class="setting-row">Center band ±<span><input id="tolerance" type="number" min="5" max="50" step="5" value="20" aria-label="Center tolerance in milliseconds"> ms</span></label>
+      <div class="input-section"><div class="input-heading"><span>Input</span><span id="input-value">—</span></div><div id="input-meter" class="meter" role="meter" aria-label="Microphone peak level in decibels relative to full scale" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"><div id="meter-fill"></div><span class="meter-limit"></span></div></div>
+      <div class="sensitivity-section"><div class="sensitivity-heading"><label for="sensitivity">Sensitivity</label><output id="sensitivity-value" for="sensitivity">55</output></div><input id="sensitivity" type="range" min="0" max="100" value="55" step="1"></div>
+      <p>Latest relative intensity: <span id="intensity">—</span> / 100</p>
+      <p class="measurement-note">Each dot is a detected hit. The curve shows the last 32 matched hits per lane, up to 30 seconds. A narrow group means consistent placement. Spread is the width containing the middle 80% of these hits.</p>
+      <p class="measurement-note">Click timing uses the nearest selected subdivision. Set center after 8 steady, classified hits to use your current pocket as a personal reference. It does not measure device latency or prove you are on the physical beat. Center resets on Start, reference changes, and long input gaps. Ahead/behind describes placement, not a proven tempo trend.</p>
+      <p class="measurement-note">Use headphones with the click; speaker clicks can be detected as hits. Auto labels are experimental kit-template matches. Overlap, ghosts, and unfamiliar sounds can be missed or mislabeled. Manual mode labels every hit as the selected instrument; play that instrument alone.</p>
       <section id="summary" aria-labelledby="summary-title" hidden><div class="card-heading"><h2 id="summary-title">Last session</h2><button id="export" class="text-button" type="button">Export</button></div><p id="summary-text"></p><p id="storage-note" class="muted" hidden></p></section>
       <div class="card-heading"><h2>History</h2><span id="history-count">0</span></div><div id="history"></div><button id="clear-history" type="button" class="text-button" hidden>Clear history</button>
-      <p class="measurement-note">Hits are unclassified sound transients; overlapping strikes may merge. Intensity is relative microphone level (0–100), not strike force. Timing and recognition accuracy are unverified.</p>
-      <p class="measurement-note">Audio stays on your device. Capture stops when Safari is hidden. Headphone music compatibility requires device testing.</p>
+      <p class="measurement-note">Audio stays on your device. Kit fingerprints and summaries are saved locally; no recordings. Capture stops when Safari is hidden. Headphone routing and music compatibility need device testing.</p>
       <dl id="diagnostics"><dt>Audio setup</dt><dd>—</dd></dl>
     </details>
+    <div id="clip-status" role="status"></div>
+    <div id="recovery-status" class="muted" role="status"></div>
     <noscript><p class="message">Enable JavaScript to use microphone analysis.</p></noscript>
   </main>
 </body>

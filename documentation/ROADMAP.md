@@ -4,21 +4,21 @@
 
 Current release: transient detection, level/clipping monitoring, intensity timeline, sensitivity, lifecycle handling, local summaries. Validate with the founder's acoustic kit before adding precision claims.
 
-## v0.2: detection evaluation and personalized kit recognition
+## After v0.2: detection evaluation and stronger kit recognition
 
 Collect consented, labeled kick/snare/hi-hat examples across dynamics, rooms, microphone distances, and supported iPhones. Establish onset precision/recall, false detections per minute of decay/noise, and timing-error distributions. Improve onset detection with multiple bands and spectral/transient/decay features where evidence supports it.
 
-Add a short calibration flow with held-out examples, local profiles, and an unknown/reject outcome. Evaluate isolated and simultaneous strikes separately, including ghost notes under cymbals. Do not infer class from frequency alone. Use multi-label evaluation for overlap; no confidence percentage without a validated interpretation. Eventually supply an evaluated generic model so calibration becomes optional.
+v0.2 ships an initial calibration flow with held-out examples, local profiles, and an unknown/reject outcome. Validate and improve this with real acoustic recordings. Evaluate isolated and simultaneous strikes separately, including ghost notes under cymbals. Do not infer class from frequency alone. Use multi-label evaluation for overlap; no confidence percentage without a validated interpretation. Eventually supply an evaluated generic model so calibration becomes optional.
 
 ## v0.3: pulse and optional timing reference
 
 Implement tempo candidates with half/double-time ambiguity and an uncertain/no-pulse state. Evaluate syncopation, swing, fills, tempo changes, and rests. Only then add current/average BPM, stability, drift, and history.
 
-Add an optional metronome with audio-clock look-ahead scheduling, accents, time signatures, and subdivisions. UI timers may refill the scheduler but cannot schedule beats themselves. Measure output/input latency and headphone routing before offering microtiming comparisons. Without a valid reference, never show song-relative early/late measurements.
+v0.2 includes an optional audio-clock metronome and subdivision grids. Extend this to time signatures and richer accents. UI timers may refill the scheduler but cannot schedule beats themselves. Measure output/input latency and headphone routing before offering microtiming comparisons. Without a valid reference, never show song-relative early/late measurements.
 
-## v0.4: intentional timing and dynamics
+## Following phases: intentional timing and dynamics
 
-Add instrument focus, offsets (e.g. snare +15 ms), tolerances, and meaningful timing validity flags. Then personalized relative-intensity targets, ceilings, variation and drift, quiet endurance, ghosts/accents, double strokes, limb balance, swing, fills, and groove consistency. Targets reflect the drummer's intention rather than a universal rigid grid.
+v0.2 provides instrument lanes, an explicit personal center, and a tolerance band. Add per-instrument offsets (e.g. snare +15 ms) and validated hardware timing calibration. Then personalized relative-intensity targets, ceilings, variation and drift, quiet endurance, ghosts/accents, double strokes, limb balance, swing, fills, and groove consistency. Targets reflect the drummer's intention rather than a universal rigid grid.
 
 ## Wider testing and native evaluation
 

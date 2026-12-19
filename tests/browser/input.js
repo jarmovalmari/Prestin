@@ -1,28 +1,39 @@
-// LOCAL TEST FIXTURE ONLY. Served only by npm run dev; never deployed in docs/.
-// Substitute a generated MediaStream for the hardware permission boundary.
-window.fixture = {mode:'synthetic',tracks:[],contexts:[],constraints:[]};
-navigator.mediaDevices.getUserMedia = async (constraints) => {
+// LOCAL SYNTHETIC TEST FIXTURE ONLY. Not deployed; never accesses hardware input.
+const signalFixtures = import('./signal-fixtures.js');
+window.fixture = {mode:'synthetic',kind:'snare',tracks:[],contexts:[],constraints:[],worklets:[],gaps:[]};
+const ProductionNode = window.AudioWorkletNode;
+window.AudioWorkletNode = class extends ProductionNode {
+  constructor(context, ...args) { super(context, ...args); window.fixture.worklets.push(this); window.fixture.analysisContext = context; this.port.addEventListener('message',event=>{if(event.data.type==='discontinuity')window.fixture.gaps.push(event.data);}); }
+};
+window.fixture.emitGap = () => {
+  const fixture = window.fixture;
+  fixture.worklets.at(-1).port.onmessage({data:{type:'discontinuity',time:fixture.analysisContext.currentTime,recovered:true,gapFrames:128,clockReset:false}});
+};
+navigator.mediaDevices.getUserMedia = async constraints => {
   const fixture = window.fixture;
   fixture.constraints.push(constraints);
   if (fixture.mode === 'denied') throw new DOMException('Test denial', 'NotAllowedError');
   if (fixture.mode === 'pending') await new Promise(resolve => { fixture.grant = resolve; });
-  const context = new AudioContext(); fixture.contexts.push(context); await context.resume();
-  const destination = context.createMediaStreamDestination();
-  const data = context.createBuffer(1, context.sampleRate * 6, context.sampleRate);
-  const samples = data.getChannelData(0);
-  for (let hit = 0; hit < 10; hit++) {
-    const start = Math.round((.25 + .5 * hit) * context.sampleRate);
-    for (let i=0; i<Math.round(.1*context.sampleRate); i++) {
-      const t=i/context.sampleRate;
-      samples[start+i] = .6 * Math.exp(-t/.015) * Math.cos(2*Math.PI*180*t);
+  const context = new AudioContext(); fixture.contexts.push(context); const resumed = context.resume();
+  const {drumSignal} = await signalFixtures; await resumed;
+  const destination = context.createMediaStreamDestination(), delay = context.createDelay(1);
+  delay.connect(destination); let source;
+  const rebuild = kind => {
+    fixture.kind = kind;
+    if (source) { source.stop(); source.disconnect(); }
+    const buffer = context.createBuffer(1, context.sampleRate * 6, context.sampleRate), samples = buffer.getChannelData(0);
+    for (let hit = 0; hit < 10; hit++) {
+      const start = Math.round((.25 + .5 * hit) * context.sampleRate);
+      samples.set(drumSignal(kind,context.sampleRate,.3+.03*hit,13+hit*19),start);
     }
-  }
-  const source=context.createBufferSource(); source.buffer=data; source.loop=true;
-  source.connect(destination); source.start();
+    source=context.createBufferSource(); source.buffer=buffer; source.loop=true; source.connect(delay); source.start();
+  };
+  fixture.setInstrument = rebuild; fixture.shift = value => { delay.delayTime.value = value; };
+  rebuild(fixture.kind);
   const tracks=destination.stream.getTracks(); fixture.tracks.push(...tracks);
   for (const track of tracks) {
     const original=track.stop.bind(track);
-    track.stop=()=>{ original(); source.stop(); void context.close(); };
+    track.stop=()=>{original();source.stop();void context.close();};
   }
   return destination.stream;
 };

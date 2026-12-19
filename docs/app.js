@@ -1,173 +1,240 @@
-import { AudioCapture, microphoneError } from './audio/capture.js';
-import { amplitudeToDb, relativeIntensity } from './dsp/onset-detector.js';
-import { Session, formatDuration } from './model/session.js?v=0.1.1';
-import { readSensitivity, saveSensitivity, readHistory, saveSummary, clearHistory } from './model/storage.js';
-import { Timeline } from './ui/timeline.js';
+import { AudioCapture, microphoneError } from './audio/capture.js?v=0.2.0';
+import { Metronome } from './audio/metronome.js?v=0.2.0';
+import { amplitudeToDb, relativeIntensity } from './dsp/onset-detector.js?v=0.2.0';
+import { classify, trainKit, INSTRUMENTS } from './dsp/classifier.js?v=0.2.0';
+import { TimingReference, laneStats } from './model/timing.js?v=0.2.0';
+import { loadKit, saveKit } from './model/kit.js?v=0.2.0';
+import { Session, formatDuration } from './model/session.js?v=0.2.0';
+import { readSensitivity, saveSensitivity, readHistory, saveSummary, clearHistory } from './model/storage.js?v=0.2.0';
+import { TimingView } from './ui/timing-view.js?v=0.2.0';
 
-const $ = (id) => document.getElementById(id);
-const timeline = new Timeline($('timeline'));
-let state = 'idle', session = null, lastSummary = null, frozenTime = 0;
-let level = 0, clipUntil = 0, lastHeartbeat = 0, renderAt = 0, displayedCount = -1;
-let wakeLock = null, actionGeneration = 0;
-const capture = new AudioCapture(onAudio, (message) => { void stop(message); });
+const $ = id => document.getElementById(id);
+const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
+const names = { kick: 'Bass drum', snare: 'Snare', hat: 'Hi-hat' };
+const view = new TimingView(Object.fromEntries(INSTRUMENTS.map(id => [id, $(`${id}-lane`)])));
+let state = 'idle', session = null, lastSummary = null, frozenAudioTime = 0;
+let level = 0, clipUntil = 0, lastHeartbeat = 0, renderAt = 0, recoveryUntil = 0;
+let wakeLock = null, actionGeneration = 0, recent = [], unknownCount = 0;
+let reference = null, metronome = null, kit = loadKit(), calibration = null, listenMode = 'play';
 let sensitivity = readSensitivity();
-$('sensitivity').value = sensitivity;
-$('sensitivity-value').value = sensitivity;
-
-function showMessage(text) { $('message').textContent = text; $('message').hidden = !text; }
+const capture = new AudioCapture(onAudio, message => { void stop(message); });
+$('sensitivity').value = sensitivity; $('sensitivity-value').value = sensitivity;
+function showMessage(message) { text('message', message); $('message').hidden = !message; }
 function setState(next) {
   state = next;
-  $('status').classList.toggle('listening', state === 'listening');
-  $('status-text').textContent = { idle:'Stopped', starting:'Starting', listening:'Listening', stopping:'Stopping', stopped:'Stopped' }[state];
-  $('start-label').textContent = { idle:'Start', starting:'Cancel', listening:'Stop', stopping:'Stopping…', stopped:'Start' }[state];
+  text('status-text', { idle:'Stopped', starting:'Starting', listening:'Listening', stopping:'Stopping', stopped:'Stopped' }[state]);
+  text('start-label', { idle:'Start', starting:'Cancel', listening:'Stop', stopping:'Stopping…', stopped:'Start' }[state]);
   $('start-stop').disabled = state === 'stopping';
   $('start-stop').classList.toggle('active', state === 'listening');
   $('start-stop').querySelector('.button-icon').textContent = state === 'listening' ? '■' : '●';
+  $('calibrate-kit').disabled = ['starting', 'listening', 'stopping'].includes(state);
+  for (const id of ['click-enabled', 'bpm', 'subdivision', 'label-mode']) $(id).disabled = !!calibration;
+}
+function updateKitStatus() {
+  text('kit-status', $('label-mode').value !== 'auto' ? 'Manual labels · single instrument' : kit ? 'Kit calibrated · experimental' : 'Kit not calibrated');
+  text('calibrate-kit', kit ? 'Recalibrate kit' : 'Calibrate kit');
 }
 async function requestWakeLock(generation) {
   try {
     if (!navigator.wakeLock) return;
     const lock = await navigator.wakeLock.request('screen');
-    if (generation !== actionGeneration || state !== 'listening') await lock.release();
-    else wakeLock = lock;
-  } catch { /* Optional convenience; capture still stops if the page becomes hidden. */ }
+    if (generation !== actionGeneration || state !== 'listening') await lock.release(); else wakeLock = lock;
+  } catch { /* Optional; capture stops when hidden. */ }
 }
-async function start() {
-  const generation = ++actionGeneration;
-  showMessage('');
-  setState('starting');
+function recover(message) { text('recovery-status', message); recoveryUntil = performance.now() + 4000; }
+function prepareReference() {
+  metronome?.stop(); reference = null; recent = [];
+  if (state !== 'listening' || calibration || !$('click-enabled').checked) return;
+  const bpm = Number($('bpm').value), subdivision = Number($('subdivision').value);
+  if (!Number.isFinite(bpm) || bpm < 40 || bpm > 240) { showMessage('Choose a BPM from 40 to 240.'); return; }
+  reference = new TimingReference({ bpm, subdivision, epoch: capture.time + .25 });
+  metronome = new Metronome(capture.context, () => {
+    if (state !== 'listening') return;
+    session.metronomeGaps = (session.metronomeGaps ?? 0) + 1;
+    prepareReference(); recover('Click recovered · set center again');
+  });
+  metronome.start(reference);
+}
+async function start(mode = 'play') {
+  const generation = ++actionGeneration; listenMode = mode;
+  showMessage(''); setState('starting');
   try {
     const settings = await capture.start(sensitivity);
     if (generation !== actionGeneration) return;
     session = new Session(settings.startedAt, settings, sensitivity);
-    frozenTime = 0; level = 0; clipUntil = 0;
-    $('hit-count').textContent = '0'; displayedCount = 0;
-    $('intensity').textContent = '—';
-    $('summary').hidden = true;
-    renderDiagnostics(settings);
-    lastHeartbeat = performance.now();
-    setState('listening');
-    void requestWakeLock(generation);
+    frozenAudioTime = settings.startedAt; level = 0; clipUntil = 0; unknownCount = 0; recent = [];
+    text('hit-count', '0'); text('intensity', '—'); $('summary').hidden = true;
+    renderDiagnostics(settings); lastHeartbeat = performance.now();
+    setState('listening'); prepareReference(); void requestWakeLock(generation);
   } catch (error) {
     if (generation !== actionGeneration) return;
-    setState(session ? 'stopped' : 'idle');
-    showMessage(microphoneError(error));
+    calibration = null; $('calibration').hidden = true;
+    setState(session ? 'stopped' : 'idle'); showMessage(microphoneError(error));
   }
 }
 async function stop(reason = '') {
   if (state !== 'starting' && state !== 'listening') return;
   const wasListening = state === 'listening';
-  actionGeneration++;
-  setState('stopping');
-  if (wasListening && session) {
+  actionGeneration++; setState('stopping'); metronome?.stop(); metronome = null;
+  if (wasListening && session && listenMode === 'play') {
     lastSummary = session.summary(reason || 'Stopped by drummer');
-    frozenTime = lastSummary.duration;
+    frozenAudioTime = session.lastAudioTime;
+    lastSummary.unclassifiedHits = unknownCount;
+    lastSummary.labelMode = $('label-mode').value;
+    lastSummary.metronomeGaps = session.metronomeGaps ?? 0;
+    lastSummary.timing = reference ? { bpm: reference.bpm, subdivision: reference.subdivision,
+      personalCenter: reference.aligned, offsetSeconds: reference.offset, hardwareLatencyCalibrated: false,
+      toleranceMs: Number($('tolerance').value), window: 'Last 32 hits per lane, up to 30 seconds; current reference only',
+      lanes: Object.fromEntries(INSTRUMENTS.map(id => [id, laneStats(laneEvents(id), Number($('tolerance').value))])) } : null;
     const saved = saveSummary(lastSummary);
-    $('summary-title').textContent = reason ? 'Interrupted' : 'Last session';
-    $('summary-text').textContent = `${lastSummary.detectedTransients} hits · ${formatDuration(lastSummary.duration)}${lastSummary.clippedSamples ? ' · Clipping detected' : ''}`;
-    $('storage-note').textContent = saved ? '' : 'Browser storage is unavailable or full. Export this summary to keep it.';
-    $('storage-note').hidden = saved;
+    text('summary-title', reason ? 'Interrupted' : 'Last session');
+    text('summary-text', `${lastSummary.detectedTransients} hits · ${formatDuration(lastSummary.duration)} · ${unknownCount} unclassified${lastSummary.clippedSamples ? ' · Clipping detected' : ''}`);
+    text('storage-note', saved ? '' : 'Could not save. Export to keep this summary.'); $('storage-note').hidden = saved;
     if (!saved) showMessage('Session could not be saved. Export it from Details to keep it.');
-    $('summary').hidden = false;
-    renderHistory();
+    $('summary').hidden = false; renderHistory();
   }
+  calibration = null; $('calibration').hidden = true;
   await capture.stop();
   if (wakeLock) { await wakeLock.release().catch(() => {}); wakeLock = null; }
-  level = 0;
-  setState(session ? 'stopped' : 'idle');
+  level = 0; setState(session ? 'stopped' : 'idle');
   if (reason) showMessage(reason);
 }
 function onAudio(data) {
   if (state !== 'listening' || !session) return;
   if (data.type === 'hit') {
-    session.addHit(data);
-    $('intensity').textContent = Math.round(relativeIntensity(data.peak)).toString();
+    text('intensity', String(Math.round(relativeIntensity(data.peak))));
+    if (calibration) { collectCalibration(data); return; }
+    const mode = $('label-mode').value;
+    const result = mode === 'auto' ? classify(data.features, kit, data.clipped) : { instrument: mode, reason:'manual' };
+    // Saturated input cannot support a reliable timing judgment, even in manual mode.
+    const deviation = !data.clipped && reference ? reference.deviation(data.time) : null;
+    const event = { ...data, ...result, deviation };
+    session.addHit(event);
+    if (result.instrument === 'unknown') unknownCount++;
+    recent.push(event); trimRecent(data.time);
   } else if (data.type === 'levels') {
-    session.addLevels(data);
-    level = data.peak;
-    lastHeartbeat = performance.now();
+    session.addLevels(data); level = data.peak; lastHeartbeat = performance.now();
     if (data.clippedSamples) clipUntil = performance.now() + 2500;
   } else if (data.type === 'discontinuity') {
-    void stop('The audio stream skipped samples. Start a new session to keep timing measurements continuous.');
-  }
+    session.recoveredGaps++;
+    // Individual complete hits still share the same audio clock across a short gap.
+    // Only the worklet's in-progress hit is discarded; avoid erasing a valid pocket.
+    if (data.clockReset || !Number.isFinite(data.gapFrames) || data.gapFrames > session.settings.sampleRate * .1) {
+      recent = []; prepareReference();
+      if (calibration) {
+        calibration.examples[INSTRUMENTS[calibration.index]] = []; calibration.lastTime = -Infinity; updateCalibration();
+      }
+      recover('Input recovered · set center again');
+    } else recover('Input recovered');
+  } else if (data.type === 'input-muted') {
+    recent = []; if (reference) { reference.aligned = false; reference.offset = 0; }
+    recover('Waiting for input…');
+  } else if (data.type === 'input-resumed') { recover('Input resumed'); }
 }
-$('start-stop').addEventListener('click', () => {
-  if (state === 'listening' || state === 'starting') void stop();
-  else if (state !== 'stopping') void start();
+function trimRecent(now) { recent = recent.filter(e => e.time >= now - 30).slice(-256); }
+function laneEvents(id) { return recent.filter(e => e.instrument === id).slice(-32); }
+function updateCalibration() {
+  if (!calibration) return;
+  const id = INSTRUMENTS[calibration.index], count = calibration.examples[id].length;
+  text('calibration-title', names[id]); text('calibration-progress', `${count} / 6`);
+  text('calibration-prompt', count < 6 ? 'Play 6 isolated hits, one at a time.' : 'Captured. Continue when ready.');
+  $('next-instrument').disabled = count < 6;
+  text('next-instrument', calibration.index === 2 ? 'Check kit' : `Next: ${names[INSTRUMENTS[calibration.index + 1]]}`);
+}
+function collectCalibration(hit) {
+  const id = INSTRUMENTS[calibration.index], examples = calibration.examples[id];
+  if (examples.length >= 6 || hit.time - calibration.lastTime < .3 || !hit.features) return;
+  if (hit.clipped) { text('calibration-prompt', 'Clipping — move the phone farther away.'); return; }
+  calibration.lastTime = hit.time; examples.push(hit.features); updateCalibration();
+}
+$('calibrate-kit').addEventListener('click', () => {
+  calibration = { index:0, examples:{ kick:[], snare:[], hat:[] }, lastTime:-Infinity };
+  $('calibration').hidden = false; updateCalibration(); void start('calibration');
 });
-$('sensitivity').addEventListener('input', (event) => {
-  sensitivity = Number(event.target.value);
-  $('sensitivity-value').value = sensitivity;
-  capture.setSensitivity(sensitivity);
-  if (state === 'listening') session.setSensitivity(sensitivity);
-  saveSensitivity(sensitivity);
+$('cancel-calibration').addEventListener('click', () => { void stop(); });
+$('next-instrument').addEventListener('click', async () => {
+  if (!calibration || calibration.examples[INSTRUMENTS[calibration.index]].length < 6) return;
+  if (calibration.index < 2) { calibration.index++; calibration.lastTime = capture.time; updateCalibration(); return; }
+  const result = trainKit(calibration.examples);
+  await stop();
+  if (result.ok) {
+    kit = result.profile; const saved = saveKit(kit); $('label-mode').value = 'auto'; updateKitStatus();
+    showMessage(saved ? '' : 'Kit ready for this visit. Browser storage could not save it.');
+    recover('Kit check: 6 / 6 held-out hits matched');
+  } else showMessage(`Kit check: ${result.matched} / 6 matched. Repeat calibration with isolated hits, or choose a manual single-instrument mode in Settings.`);
+});
+$('start-stop').addEventListener('click', () => {
+  if (state === 'listening' || state === 'starting') void stop(); else if (state !== 'stopping') void start();
+});
+$('align-center').addEventListener('click', () => {
+  if (!reference || state !== 'listening') return;
+  const times = recent.filter(e => e.instrument !== 'unknown' && !e.clipped && e.deviation !== null).map(e => e.time);
+  if (!reference.align(times)) { showMessage('Play at least 8 steady, classified hits to set a center.'); return; }
+  for (const e of recent) e.deviation = e.clipped ? null : reference.deviation(e.time);
+  showMessage('');
+});
+for (const id of ['click-enabled', 'bpm', 'subdivision']) $(id).addEventListener('change', () => { showMessage(''); prepareReference(); });
+$('label-mode').addEventListener('change', () => { recent = []; if (reference) { reference.aligned = false; reference.offset = 0; } updateKitStatus(); });
+$('tolerance').addEventListener('change', () => { const n = Number($('tolerance').value); $('tolerance').value = Number.isFinite(n) ? Math.min(50, Math.max(5, n)) : 20; });
+$('sensitivity').addEventListener('input', event => {
+  sensitivity = Number(event.target.value); $('sensitivity-value').value = sensitivity;
+  capture.setSensitivity(sensitivity); if (state === 'listening') session.setSensitivity(sensitivity); saveSensitivity(sensitivity);
 });
 function renderDiagnostics(settings) {
-  const flag = (value) => value === null ? 'Not reported by browser' : value ? 'On' : 'Off';
-  const pairs = [ ['Processing sample rate', `${settings.sampleRate.toLocaleString()} Hz`],
-    ['Input sample rate', settings.inputSampleRate ? `${settings.inputSampleRate.toLocaleString()} Hz` : 'Not reported by browser'],
-    ['Automatic gain control', flag(settings.autoGainControl)], ['Echo cancellation', flag(settings.echoCancellation)],
-    ['Noise suppression', flag(settings.noiseSuppression)], ['Input / visual latency', 'Not measured'] ];
+  const flag = v => v === null ? 'Not reported' : v ? 'On' : 'Off';
+  const pairs = [['Processing sample rate', `${settings.sampleRate.toLocaleString()} Hz`], ['Automatic gain control', flag(settings.autoGainControl)],
+    ['Echo cancellation', flag(settings.echoCancellation)], ['Noise suppression', flag(settings.noiseSuppression)], ['Hardware timing latency', 'Uncalibrated']];
   $('diagnostics').replaceChildren();
-  for (const [label, value] of pairs) {
-    const dt = document.createElement('dt'), dd = document.createElement('dd');
-    dt.textContent = label; dd.textContent = value; $('diagnostics').append(dt, dd);
-  }
+  for (const [label, value] of pairs) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = label; dd.textContent = value; $('diagnostics').append(dt, dd); }
 }
 function renderHistory() {
-  const history = readHistory();
-  $('history-count').textContent = String(history.length);
-  $('history').replaceChildren();
+  const history = readHistory(); text('history-count', String(history.length)); $('history').replaceChildren();
   for (const item of history) {
-    const row = document.createElement('div'), date = document.createElement('span'), info = document.createElement('span');
-    row.className = 'history-row'; date.textContent = new Date(item.date).toLocaleString(undefined, { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
-    info.textContent = `${item.detectedTransients} hits · ${formatDuration(item.duration)}`;
-    row.append(date, info); $('history').append(row);
+    const row = document.createElement('div'), date = document.createElement('span'), info = document.createElement('span'); row.className = 'history-row';
+    date.textContent = new Date(item.date).toLocaleString(undefined, { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+    info.textContent = `${item.detectedTransients} hits · ${formatDuration(item.duration)}`; row.append(date, info); $('history').append(row);
   }
-  if (!history.length) $('history').textContent = 'No sessions.';
-  $('clear-history').hidden = !history.length;
+  if (!history.length) text('history', 'No sessions.'); $('clear-history').hidden = !history.length;
 }
-$('clear-history').addEventListener('click', () => {
-  if (clearHistory()) { renderHistory(); $('storage-note').textContent = ''; $('storage-note').hidden = true; }
-  else showMessage('Browser storage could not be cleared. Try removing this website’s data in Safari settings.');
-});
+$('clear-history').addEventListener('click', () => { if (clearHistory()) renderHistory(); else showMessage('Browser storage could not be cleared.'); });
 $('export').addEventListener('click', () => {
   if (!lastSummary) return;
   const url = URL.createObjectURL(new Blob([JSON.stringify(lastSummary, null, 2)], { type:'application/json' }));
-  const link = document.createElement('a'); link.href = url;
-  link.download = `prestin-session-${lastSummary.date.replace(/[:.]/g, '-')}.json`;
-  document.body.append(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  const link = document.createElement('a'); link.href = url; link.download = `prestin-session-${lastSummary.date.replace(/[:.]/g, '-')}.json`;
+  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
 });
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) void stop('Session stopped when Safari left the foreground. Return here and start again.');
-});
+document.addEventListener('visibilitychange', () => { if (document.hidden) void stop('Session stopped when Safari left the foreground.'); });
 window.addEventListener('pagehide', () => { void stop(); });
 function render(now) {
   requestAnimationFrame(render);
-  // 30 fps is plenty for a live timeline and reduces battery/GPU load.
-  if (now - renderAt < 1000 / 30 || document.hidden) return;
-  renderAt = now;
-  const listening = state === 'listening';
-  const time = listening ? Math.max(0, capture.time - session.startedAt) : frozenTime;
-  timeline.draw(session?.events ?? [], time, listening);
-  $('duration').textContent = formatDuration(time);
-  if (session && session.count !== displayedCount) {
-    $('hit-count').textContent = session.count.toLocaleString(); displayedCount = session.count;
+  if (now - renderAt < 1000 / 30 || document.hidden) return; renderAt = now;
+  const listening = state === 'listening', audioTime = listening ? capture.time : frozenAudioTime;
+  if (listening) trimRecent(audioTime);
+  const tolerance = Number($('tolerance').value) || 20;
+  view.draw(recent, { now:audioTime, reference, tolerance });
+  text('duration', formatDuration(session ? Math.max(0, audioTime - session.startedAt) : 0));
+  text('hit-count', String(session?.count ?? 0)); text('unknown-count', `${unknownCount} unclassified`);
+  const range = reference ? Math.round(Math.min(120, reference.step * 500)) : 0;
+  text('axis-left', reference ? `Ahead · −${range} ms` : 'Recent hits'); text('axis-center', reference ? `Center ±${tolerance} ms` : ''); text('axis-right', reference ? `+${range} ms · Behind` : 'Now');
+  text('reference-label', reference ? (reference.aligned ? 'Personal center' : 'Timing unaligned') : $('click-enabled').checked ? 'Click on · start to measure' : 'Click off · activity only');
+  text('align-center', reference?.aligned ? 'Recenter' : 'Set center');
+  $('align-center').disabled = !listening || !reference || recent.filter(e => e.instrument !== 'unknown' && e.deviation !== null && !e.clipped).length < 8;
+  for (const id of INSTRUMENTS) {
+    const events = laneEvents(id), stats = reference ? laneStats(events, tolerance) : null;
+    let label = events.length ? `${events.length} hits` : '—';
+    if (stats?.count >= 4) {
+      const center = Math.abs(stats.median) <= tolerance ? 'Centered' : `${Math.round(Math.abs(stats.median))} ms ${stats.median < 0 ? 'ahead' : 'behind'}`;
+      label = `${reference.aligned ? center + ' · ' : ''}spread ${Math.round(stats.spread)} ms`;
+    }
+    text(`${id}-stats`, label);
   }
   const db = amplitudeToDb(level);
-  $('meter-fill').style.width = `${Math.max(0, (db + 60) / 60 * 100)}%`;
+  $('meter-fill').style.width = `${Math.max(0, Math.min(100, (db + 60) / 60 * 100))}%`;
   $('input-meter').setAttribute('aria-valuenow', String(Math.round(Math.min(0, Math.max(-60, db)))));
-  $('input-value').textContent = listening ? (db <= -100 ? 'No input signal' : `${db.toFixed(0)} dBFS`) : '—';
+  text('input-value', listening ? db <= -100 ? 'No input signal' : `${db.toFixed(0)} dBFS` : '—');
   const clipping = listening && now < clipUntil;
-  $('input-meter').classList.toggle('clipping', clipping);
-  $('clip-status').classList.toggle('clipping', clipping);
-  const clipText = clipping ? 'Clipping — move phone farther away' : '';
-  if ($('clip-status').textContent !== clipText) $('clip-status').textContent = clipText;
-  if (listening) {
-    session.trim(time);
-    if (now - lastHeartbeat > 2500) void stop('No audio is arriving from the microphone. Check the audio route and start again.');
-  }
+  $('input-meter').classList.toggle('clipping', clipping); text('clip-status', clipping ? 'Clipping — move phone farther away' : '');
+  if (now > recoveryUntil) text('recovery-status', '');
+  if (listening && now - lastHeartbeat > 5000) void stop('No microphone input for 5 seconds. Check the audio route and try again.');
 }
-renderHistory();
-requestAnimationFrame(render);
+updateKitStatus(); renderHistory(); requestAnimationFrame(render);

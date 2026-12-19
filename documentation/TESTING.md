@@ -50,3 +50,14 @@ Use IPHONE_TEST.md for the first physical test. For a future labeled corpus, rep
 ## Minimal interface revision — 19 December 2026
 
 The 28 automated tests and syntax/asset checks passed after removing decorative and instructional UI. The browser harness passed all eleven checks again, including the 390 px overflow check; the summary is now available inside collapsed Details. Desktop visual review confirmed Start/Stop, measurements, timeline, input meter, and sensitivity without onboarding copy. The audio DSP is unchanged.
+
+
+## v0.2 timing and startup regression — 19 December 2026
+
+45 Node tests passed, plus syntax and local asset-reference checks. New coverage includes initially muted tracks, empty startup quanta, variable block lengths, short forward gaps, duplicate render timestamps, genuine clock resets, bounded feature windows, gain-normalized timbre/shape fingerprints, held-out calibration, ambiguous/rejected labels, phase wrapping, personal-center fitting, spread/density, audio-clock scheduling, and late-scheduler cancellation.
+
+The full browser harness passed 23 assertions (11 capture checks and 12 calibration/timing checks). The extended flow captured six generated examples for each of kick/snare/hat through the production worklet, validated the held-out examples, saved the kit fingerprints, populated the snare lane, required explicit centering, and showed the expected delayed placement after a 45 ms DelayNode was inserted. The observed display read approximately 46 ms behind with the original and delayed clusters both visible. This validates response to a known synthetic delay, not microphone accuracy.
+
+The sustained browser test also reproduced a one-quantum repeated render timestamp followed by a forward gap. The original implementation treated this as fatal; an intermediate change kept listening but cleared the center repeatedly. The final implementation drops duplicate-timestamp blocks and recovers short forward gaps without discarding the center. Regression tests cover this observed sequence. An injected recoverable UI message confirmed continued capture and subsequent hits. Long gaps and genuine clock resets remain separate validity events.
+
+The synthetic browser fixture is outside the deployed docs/ directory. It substitutes only input audio, runs actual Web Audio capture/worklet processing, and explicitly labels the test source. It does not prove real-iPhone startup reliability, hardware input routing, headphone latency, or acoustic drum recognition. Those remain the founder's physical field tests. No real drum recordings were available in this task.

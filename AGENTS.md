@@ -17,3 +17,7 @@ Read PRODUCT_VISION.md and README.md before implementation. The founder should t
 - Commit meaningful changes. Publish with the repository owner's existing authorization, use GitHub Pages, and verify deployment status and actual HTTPS assets before reporting success.
 - GitHub Pages serves docs/ on main with the built-in branch deployment. Only browser assets belong in docs/. Technical documentation belongs in documentation/. No custom workflow or workflow token scope is required for the initial setup.
 - Never commit credentials, private user audio, browser profiles, node_modules, or test screenshots into the source repository.
+
+- Keep the main screen focused on instrument timing. Never silently recenter to hide drift; personal-center alignment is explicit and is not hardware latency calibration.
+- Regress empty startup quanta and short input gaps before shipping audio changes. Brief gaps must not terminate capture. Long gaps invalidate affected timing, and sustained missing input must remain visible.
+- Version the entire changed browser import graph (including worklets) and stylesheet URL on release to avoid stale cached scripts.

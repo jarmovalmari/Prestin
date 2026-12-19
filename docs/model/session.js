@@ -12,6 +12,7 @@ export class Session {
     this.clippedSamples = 0;
     this.observedSamples = 0;
     this.lastAudioTime = startedAt;
+    this.recoveredGaps = 0;
   }
   addHit(hit) {
     if (!Number.isFinite(hit.time) || hit.time < this.startedAt) return;
@@ -37,11 +38,11 @@ export class Session {
     this.sensitivityEnd = value;
   }
   summary(reason = 'Stopped by drummer') {
-    return { version: '0.1.1', date: this.date, duration: Math.max(0, this.lastAudioTime - this.startedAt),
+    return { version: '0.2.0', date: this.date, duration: Math.max(0, this.lastAudioTime - this.startedAt),
       detectedTransients: this.count, peak: this.peak, clippedSamples: this.clippedSamples,
       observedSamples: this.observedSamples, settings: this.settings,
       sensitivityStart: this.sensitivityStart, sensitivityEnd: this.sensitivityEnd,
-      sensitivityChanges: this.sensitivityChanges, reason };
+      sensitivityChanges: this.sensitivityChanges, recoveredGaps: this.recoveredGaps, reason };
   }
 }
 export function formatDuration(seconds) {

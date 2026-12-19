@@ -290,3 +290,8 @@ The ultimate goal is to create an exceptionally useful, precise and intuitive pr
 ## Founder refinement — 19 December 2026
 
 Keep the practice interface extremely minimal. Remove marketing taglines, introductory copy, idle greetings, and routine instructional cards. Focus attention on the live playing visualization and essential controls. Secondary history and explanations should stay out of the main practice view.
+
+
+## Founder refinement — instrument timing view
+
+The practice view must make placement understandable while playing: hi-hat on top, snare in the middle, bass drum on the bottom. Show individual hits and their grouping around a timing center, with a distribution that makes consistency and ahead/behind tendencies visible. A generic amplitude line chart does not satisfy this use case. Fix repeated startup failures caused by skipped-sample messages; recover from normal startup gaps without repeated Start attempts.

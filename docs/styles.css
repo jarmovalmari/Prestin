@@ -38,3 +38,23 @@ dl { display:grid; grid-template-columns:1fr 1fr; font-size:.8125rem; gap:8px 20
   canvas { height:220px; }.input-section { padding-top:20px; }.sensitivity-section { margin-top:22px; }.history-row { font-size:.8125rem; }
 }
 @media(prefers-reduced-motion:reduce) { * { transition:none !important; } }
+/* Timing is the primary view; secondary measurements stay under Details. */
+.reference-controls { display:flex; align-items:center; gap:16px; flex-wrap:wrap; border-top:1px solid var(--line); padding:16px 0 0; font-size:.875rem; }
+.click-switch { display:flex; align-items:center; gap:7px; flex:1; white-space:nowrap; }.click-switch input { width:18px; height:18px; accent-color:var(--accent); margin:0; }.muted { color:var(--muted); }
+.bpm-control { display:flex; align-items:center; gap:6px; color:var(--muted); }
+input[type=number],select { color:var(--text); background:#192325; border:1px solid var(--line); border-radius:6px; font:inherit; min-height:40px; padding:7px 8px; }
+input[type=number] { width:68px; font-variant-numeric:tabular-nums; }select { max-width:100%; }
+.reference-status { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:52px; font-size:.8125rem; color:var(--muted); }.reference-status .text-button { font-size:.8125rem; }
+.axis { display:flex; justify-content:space-between; color:var(--muted); padding:0 12px 10px; font-size:.75rem; }.axis span { flex:1; }.axis span:nth-child(2) { text-align:center; }.axis span:last-child { text-align:right; }
+.lane { border-top:1px solid var(--line); padding-top:14px; }.lane-header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 12px 6px; }.lane h2 { font-size:1rem; }.lane-header>span { font-size:.8125rem; text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; }
+.hat h2 { color:#9bdda3; }.snare h2 { color:#edc078; }.kick h2 { color:#86bbef; }
+.lane canvas { width:100%; height:104px; background:#141e1f; border-radius:6px; }
+.session-meta,.kit-controls { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:.8125rem; color:var(--muted); }.session-meta { padding:14px 0 8px; font-variant-numeric:tabular-nums; }.kit-controls { margin-bottom:8px; }
+.calibration { background:#192325; border:1px solid var(--line); border-radius:8px; padding:4px 16px; margin-bottom:16px; }.calibration output { font-size:1.6rem; font-variant-numeric:tabular-nums; }.calibration p { color:var(--muted); }
+.setting-row { display:flex; align-items:center; justify-content:space-between; gap:14px; margin:12px 0; }.setting-row select { max-width:65%; }
+#recovery-status { font-size:.8125rem; margin-top:10px; }#recovery-status:empty { display:none; }
+@media (max-width:480px) {
+ .reference-controls { gap:8px; }.click-switch .muted { font-size:.75rem; }.bpm-control input { width:62px; }
+ .lane canvas { height:92px; }.lane-header { padding-left:8px; padding-right:8px; }.lane-header>span { font-size:.75rem; }.lane { padding-top:11px; }
+ .topbar { padding-bottom:16px; }.reference-status { font-size:.75rem; }.kit-controls { margin-bottom:4px; }.axis { font-size:.6875rem; }
+}

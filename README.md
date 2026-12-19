@@ -1,54 +1,46 @@
 # Prestin
 
-**Open the app. Start playing. See your groove.**
-
-A microphone-powered acoustic drum practice mirror, starting with iPhone Safari. No account, audio upload, or extra hardware.
+A local-first acoustic drum practice tool for iPhone Safari.
 
 **App:** https://jarmovalmari.github.io/Prestin/
 
-## v0.1
+## v0.2: see placement, not just activity
 
-- Real microphone capture with AudioWorklet processing.
-- Sample-position transient timestamps and a continuously scrolling eight-second timeline.
-- Relative intensity, live microphone peak level, and near-full-scale/clipping warnings.
-- Adjustable sensitivity, detected transient count, and session duration.
-- Start, cancel, stop, permission errors, interruption handling, and microphone release.
-- On-device settings and up to 20 session summaries; JSON summary export.
-- Responsive dark interface, accessible controls, and optional screen wake lock where supported.
-- No runtime dependencies or build step. Static HTTPS hosting through GitHub Pages.
+The main view has hi-hat, snare, and bass-drum lanes in that order. Each detected, matched hit is a dot. With the optional click enabled, dots accumulate around a timing center; a smoothed distribution shows the last 32 matched hits per lane, up to 30 seconds. A narrow group means consistent placement. Its position indicates ahead/behind relative to your chosen center. The curve is computed from observations, not a fitted or simulated Gaussian.
 
-This is an experimental **broadband transient detector**, not yet an instrument recognizer. All hits share one unclassified lane. There is no BPM, metronome, calibration, beat grid, or timing score in v0.1. Those are subsequent product phases, not simulated dashboard values.
+The click is scheduled on the audio clock, with adjustable BPM and quarter/eighth/triplet/sixteenth grids. It is not a free-playing BPM estimator. Without the click, lanes show activity only and give no timing judgment.
 
-## Try it on an iPhone
+## First timing session
 
-1. Open the app link directly in Safari and keep it visible with the screen unlocked.
-2. Put the phone on a stable surface clear of sticks and vibrating drum hardware. Begin roughly 1–2 metres from the kit; adjust for the room and input level.
-3. Tap **Start**, then allow microphone access.
-4. Play ten separate kick hits, ten snare hits, and ten closed hi-hat hits, pausing between groups. Check whether each strike produces one mark. The app does not label instruments yet.
-5. Play softly and loudly. If it misses strikes, increase sensitivity. If cymbal ringing creates extra marks, decrease it. Move the phone away if the clipping warning appears.
-6. Play a natural groove, then tap **Stop**. Export the summary if you want to share measurements; no audio is included.
+1. Open the app directly in Safari. Keep it visible and the screen unlocked.
+2. Tap **Calibrate kit**. Play six isolated bass-drum hits, then six snare hits, then six hi-hat hits, advancing with **Next**. Use normal variations of intensity and leave space between hits. Four examples per instrument train the profile; two are held out for a small check. A successful check saves fingerprints locally, not audio.
+3. Wear headphones, enable **Click**, and choose BPM and the subdivision you intend to play. Speaker clicks can themselves trigger detections.
+4. Tap **Start**. After at least eight steady, classified hits, tap **Set center** to adopt your current pocket as a personal reference.
+5. Keep playing. Watch each lane's dots and spread. After centering, the lane can show **Centered**, **ahead**, or **behind**. **Recenter** is always explicit; the app does not silently move the target to follow you.
+6. Tap **Stop**. Summaries, export, input level, sensitivity, tolerance, and history are under **Settings & details**.
 
-For a useful first report, note iPhone model, iOS version, phone position, sensitivity, missed/extra hits, clipping, and whether starting the microphone interrupted headphone music. See [the field test checklist](documentation/IPHONE_TEST.md).
+If calibration cannot separate your sounds, choose a **manual single-instrument mode** in Settings and play that instrument alone. These are explicitly manual labels, not recognition. Moving the phone or changing the audio route calls for recalibrating the kit and setting a new center.
 
-If access is denied: Safari website settings → Microphone → Allow, then retry. If input is unavailable, close calling/recording apps and disconnect external audio devices before trying again. Starting capture may change audio routing; verify the phone microphone remains the input. This cannot be guaranteed from the web app.
+## What the feedback means
 
-The practice screen is intentionally minimal. Session history, summary export, and audio diagnostics are under **Details**.
+- **Center is personal, not a hardware latency calibration.** The app does not yet know the physical microphone/headphone delay. Setting the center absorbs your current placement as well as that delay. You can measure subsequent consistency and drift relative to that baseline; you cannot prove absolute alignment to the physical beat from these values.
+- Before centering, the view is marked **Timing unaligned** and reports spread rather than grading placement. Ahead/behind describes placement, not a proven rushing/dragging tempo trend.
+- Timing uses the nearest selected subdivision. The app does not infer the intended rhythmic pattern, detect missing notes, or judge intentional syncopation. Choose a suitable grid. Changes of BPM/grid, a new session, long input gaps, and clock resets clear the center.
+- The center band defaults to ±20 ms and is adjustable. Spread is the width between the 10th and 90th percentiles, not a confidence interval. There is no overall playing score.
+- **Auto labels are experimental.** The kit matcher uses frequency-band balance, zero crossings, crest factor, and early/late energy. Ambiguous/out-of-profile/clipped inputs can remain unclassified. Overlapping sources can still merge or be mislabeled; this is not multi-instrument source separation. Six held-out synthetic or calibration hits do not establish real-world recognition accuracy.
+- The onset detector has a 55 ms retrigger guard. Fast flams/rolls and ghost notes can be missed. Resonance and other sounds can trigger it.
+- Intensity is relative microphone level, not strike force or SPL. Clipping warnings detect near-full-scale digital samples; analog saturation below that threshold can be invisible.
+- Hardware timing error, visual latency, real-kit recognition accuracy, iPhone routing, music coexistence, and 60-minute physical-device endurance remain unverified. No <5 ms, <50 ms, or recognition-percentage claim is made.
 
-## Measurement limits
+## Startup and interruptions
 
-- Events are sound transients, not verified drum strikes. Voices, stick clicks, resonance, and room sounds can trigger them.
-- Overlapping strikes may merge. The detector has a 55 ms retrigger guard; very close flams and rolls may merge, and ghost notes may be missed.
-- Intensity is the peak of an approximately 12 ms window mapped from −60 to 0 dBFS onto 0–100. It is neither strike force nor calibrated sound pressure level. Device gain, placement, clipping, and overlap affect it.
-- Clipping warnings detect samples at or above 0.985 full scale. Analog clipping or limiting below that level may be invisible.
-- Sample timestamps describe the captured audio stream. Input latency and physical onset error are uncalibrated. No <5 ms measurement or <50 ms visualization claim is made.
-- Automatic gain control, echo cancellation, and noise suppression are requested off where exposed; the browser may ignore those preferences. Reported settings appear under **Details**.
-- Capture stops when Safari leaves the foreground, the input mutes/ends, the audio context stops, or the worklet stalls. This avoids silently presenting interrupted sessions as continuous.
-- Spotify/Apple Music headphone coexistence, input routing, actual iPhone endurance, and real-kit detection accuracy require physical testing. Prestin never accesses music apps and cannot assess timing relative to a song.
-- Processing needs no network after assets load. Offline reload/install support is not shipped in v0.1.
+Empty startup audio blocks and duplicate render timestamps no longer trigger a fatal “skipped samples” error. Duplicate-timestamp blocks are discarded without inventing timestamps. Short gaps discard in-progress detections, re-anchor sample timestamps, and keep listening. Completed hits and the personal center survive gaps of up to 100 ms on a monotonic audio clock. Longer gaps or clock resets clear timing history/center without requiring repeated Start attempts. A track mute also invalidates the center. A five-second absence of actual input, a disconnected microphone, a stopped audio context, or leaving Safari still ends the session with a recovery message.
 
-## Development
+If permission is denied, use Safari website settings → Microphone → Allow, then retry. If input is unavailable, close calling/recording apps and check external audio routing. The web app cannot reliably force the built-in microphone when headphones are connected.
 
-Node.js 22+ for tooling and tests. The shipped app requires no Node server.
+## Development and validation
+
+Node.js 22+ for tooling; no runtime dependencies or build step.
 
 ```sh
 npm test
@@ -56,18 +48,12 @@ npm run check
 npm run dev
 ```
 
-Open `http://127.0.0.1:4173/Prestin/` on the same computer. Phone testing uses the deployed HTTPS link; a plain HTTP LAN URL cannot normally request microphone access.
+Open `http://127.0.0.1:4173/Prestin/` on the same computer. The local-only synthetic browser harness is at `/__tests/index.html`. Its two buttons exercise basic capture and the calibration/timing/recovery flow. It never uses the hardware microphone. Phone testing uses the deployed HTTPS link.
 
-`docs/` is the canonical static application. `tests/` exercises DSP and data/lifecycle behavior with Node's built-in test runner. `scripts/check.mjs` validates JavaScript syntax and local asset references. See [architecture](documentation/ARCHITECTURE.md), [testing](documentation/TESTING.md), and [roadmap](documentation/ROADMAP.md).
+Pure DSP lives in `docs/dsp`, audio lifecycle/scheduling in `docs/audio`, session/kit/timing state in `docs/model`, and lane rendering in `docs/ui`. Browser imports and styles are versioned to avoid stale cached scripts. See [architecture](documentation/ARCHITECTURE.md), [testing](documentation/TESTING.md), [iPhone checks](documentation/IPHONE_TEST.md), and [roadmap](documentation/ROADMAP.md).
 
-## Deployment
+## Deployment and privacy
 
-GitHub Pages publishes `main` → `/docs` automatically using GitHub's built-in Pages workflow. The app uses relative module and asset URLs to work under `/Prestin/`.
+GitHub Pages publishes `main` → `/docs` automatically. Run checks, commit, push, inspect the Pages deployment, and verify the actual HTTPS assets before calling a release live. No extra hosting account, backend, Xcode installation, or macOS update is needed.
 
-For maintenance: run checks, commit, push `main`, inspect the Pages build, then verify the HTTPS page plus its imported scripts. The repository owner needs Pages administration access for initial setup. The branch-based deployment avoids requiring custom workflow-write scope on an existing token.
-
-See [deployment status](documentation/DEPLOYMENT.md) for the latest verified release. Do not infer deployment success from a push alone.
-
-## Privacy
-
-No raw audio is recorded, uploaded, or stored. Microphone samples are processed transiently in memory. Up to 20 summaries and sensitivity settings use browser local storage. Clearing saved sessions removes summary history. Exports contain measurements and non-identifying audio settings, not device IDs or audio. Browser hosting still makes ordinary requests for static files to GitHub Pages.
+No raw audio is recorded, uploaded, or stored. Short audio windows exist transiently in the worklet to derive fingerprints. Sensitivity, kit fingerprints, and up to 20 summaries use local storage. Exports contain aggregate measurements, settings, and timing-reference validity, not recordings or device IDs. GitHub Pages receives ordinary static-file requests. Processing runs locally once loaded; offline reload/install support is not shipped.

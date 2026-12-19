@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — 2026-12-19
+
+- Recover from empty startup blocks and brief audio gaps instead of ending every affected session. Preserve timing across short forward gaps; invalidate it for longer gaps and clock resets.
+- Replace the intensity timeline with hi-hat, snare, and bass-drum lanes, individual hit dots, observed timing distributions, and spread.
+- Add an optional audio-clock metronome, subdivisions, explicit personal-center alignment, and adjustable tolerance.
+- Add local kit calibration, experimental template matching with an unknown outcome, and explicit manual single-instrument modes.
+- Extend regression tests for startup, gaps, fingerprints, calibration, timing and click scheduling. Physical iPhone/kit accuracy remains unverified.
+
 ## 0.1.1 — 2026-12-19
 
 Versioned changed browser assets so cached scripts cannot restore removed UI or reference deleted elements.

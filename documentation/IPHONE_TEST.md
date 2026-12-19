@@ -1,5 +1,15 @@
 # Real-kit iPhone field test
 
+## v0.2 priority checks
+
+- Start and stop at least ten times. Normal startup should no longer fail with a skipped-samples message. Note any remaining error text and whether input ever stays absent for five seconds.
+- Calibrate six isolated bass-drum hits, then snare, then hi-hat. Check whether the small held-out check passes. Retry at different intensities, phone positions, and input gain conditions.
+- Enable Click through headphones, select BPM/grid, play at least eight steady recognized hits and Set center. Deliberately move a single instrument ahead/behind and check its lane. Spread should widen for inconsistent placement.
+- Confirm that the center does not silently move to follow drift. Recenter, BPM/grid changes and long input gaps intentionally reset the reference.
+- Compare auto labels with what you actually played, especially simultaneous kick/hat and snare/hat. Record wrong labels and unclassified hits separately. For timing practice while recognition is unreliable, use an explicitly manual single-instrument mode.
+- Setting a personal center does not prove absolute beat alignment or calibrate hardware latency. Do not use the reported milliseconds as validated physical timing accuracy.
+
+
 This checklist is intentionally manual: there is no attached iPhone or acoustic kit in the development environment. Desktop mobile emulation cannot verify Safari's physical audio route or Spotify/Apple Music coexistence.
 
 ## Basic detection (about five minutes)

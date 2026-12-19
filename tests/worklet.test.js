@@ -26,3 +26,31 @@ test('worklet signals sample discontinuity and accepts sensitivity updates',()=>
   assert.ok(processor.messages.some(m=>m.type==='discontinuity'));
   processor.port.onmessage({data:{type:'sensitivity',value:88}});assert.equal(processor.detector.sensitivity,88);
 });
+test('empty startup quanta and a brief input gap recover without inventing timestamps or terminating',()=>{
+  const p=new Processor({});let frame=0;
+  for(let i=0;i<20;i++){globalThis.currentFrame=frame;p.process([[]],[[new Float32Array(128)]]);frame+=128;}
+  assert.equal(p.messages.filter(m=>m.type==='discontinuity').length,0);
+  for(let i=0;i<12;i++){globalThis.currentFrame=frame;p.process([[new Float32Array(128)]],[[new Float32Array(128)]]);frame+=128;}
+  globalThis.currentFrame=frame;assert.equal(p.process([[]],[[new Float32Array(128)]]),true);frame+=128;
+  const onset=frame;
+  for(let i=0;i<40;i++){const block=new Float32Array(128);if(i===0)block[0]=.8;globalThis.currentFrame=frame;assert.equal(p.process([[block]],[[new Float32Array(128)]]),true);frame+=128;}
+  const gaps=p.messages.filter(m=>m.type==='discontinuity');assert.equal(gaps.length,1);assert.equal(gaps[0].recovered,true);
+  const hits=p.messages.filter(m=>m.type==='hit');assert.equal(hits.length,1);assert.ok(Math.abs(hits[0].time-onset/48000)<.002);assert.ok(hits[0].features);
+});
+test('variable block sizes are not discontinuities when sample positions remain contiguous',()=>{
+  const p=new Processor({});let frame=0;
+  for(const size of [128,256,64,128,512]){globalThis.currentFrame=frame;p.process([[new Float32Array(size)]],[[new Float32Array(size)]]);frame+=size;}
+  assert.equal(p.messages.filter(m=>m.type==='discontinuity').length,0);
+});
+
+test('duplicate render timestamps are discarded, not treated as a clock reset',()=>{
+  const p=new Processor({});const block=new Float32Array(128);
+  for(const frame of [0,128,128,384,512,640]){globalThis.currentFrame=frame;assert.equal(p.process([[block]],[[new Float32Array(128)]]),true);}
+  const gaps=p.messages.filter(m=>m.type==='discontinuity');assert.equal(gaps.length,1);
+  assert.equal(gaps[0].gapFrames,128);assert.equal(gaps[0].clockReset,false);
+});
+test('a true backward clock jump is reported separately from a duplicate quantum',()=>{
+  const p=new Processor({});for(const frame of [5000,5128,1000]){globalThis.currentFrame=frame;p.process([[new Float32Array(128)]],[[new Float32Array(128)]]);}
+  assert.equal(p.messages.find(m=>m.type==='discontinuity').clockReset,true);
+  assert.ok(p.messages.some(m=>m.type==='levels' && m.time<.03));
+});

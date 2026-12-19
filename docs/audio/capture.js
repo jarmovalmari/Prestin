@@ -47,11 +47,11 @@ export class AudioCapture {
       await resumed;
       if (cancelled()) throw new DOMException('Cancelled', 'AbortError');
       if (!context.audioWorklet) throw new Error('AudioWorklet is unavailable. Try opening the published page directly in Safari.');
-      await context.audioWorklet.addModule(new URL('./processor.js', import.meta.url));
+      await context.audioWorklet.addModule(new URL('./processor.js?v=0.2.0', import.meta.url));
       if (cancelled()) throw new DOMException('Cancelled', 'AbortError');
       if (context.state !== 'running') throw new Error('Audio was interrupted during startup. Tap Start listening to retry.');
       const track = stream.getAudioTracks()[0];
-      if (!track || track.readyState !== 'live' || track.muted) throw new Error('The microphone is unavailable or muted. Check the audio route and try again.');
+      if (!track || track.readyState !== 'live') throw new Error('The microphone is unavailable or muted. Check the audio route and try again.');
       this.node = new AudioWorkletNode(context, 'prestin-onsets', {
         numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
         channelCount: 1, channelCountMode: 'explicit', processorOptions: { sensitivity },
@@ -59,7 +59,8 @@ export class AudioCapture {
       this.node.port.onmessage = ({ data }) => { if (!cancelled()) this.onMessage(data); };
       this.node.onprocessorerror = () => { if (!cancelled()) this.onInterrupted('Audio processing stopped. Start a new session to retry.'); };
       track.onended = () => { if (!cancelled()) this.onInterrupted('The microphone disconnected. Check your audio route and start again.'); };
-      track.onmute = () => { if (!cancelled()) this.onInterrupted('Microphone capture was interrupted. Return to Safari and start again.'); };
+      track.onmute = () => { if (!cancelled()) this.onMessage({ type: 'input-muted' }); };
+      track.onunmute = () => { if (!cancelled()) this.onMessage({ type: 'input-resumed' }); };
       context.onstatechange = () => {
         if (!cancelled() && context.state !== 'running') this.onInterrupted('Audio was interrupted. Return to Safari and start a new session.');
       };
@@ -90,7 +91,7 @@ export class AudioCapture {
     if (context) context.onstatechange = null;
     if (node) { node.port.onmessage = null; node.onprocessorerror = null; node.port.close(); node.disconnect(); }
     source?.disconnect();
-    stream?.getTracks().forEach((track) => { track.onended = track.onmute = null; track.stop(); });
+    stream?.getTracks().forEach((track) => { track.onended = track.onmute = track.onunmute = null; track.stop(); });
     if (context && context.state !== 'closed') await context.close().catch(() => {});
   }
 }

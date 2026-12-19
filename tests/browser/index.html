@@ -1,13 +1,13 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prestin local integration tests</title><style>body{font:16px system-ui;background:#101718;color:#eaf2e9;margin:24px}button{font:inherit;padding:12px 20px;margin:10px 0;background:#c1ef9a;border:0;border-radius:8px}pre{white-space:pre-wrap;line-height:1.6}iframe{width:390px;height:844px;border:1px solid #627262;max-width:100%}</style></head><body>
 <h1>Prestin local integration tests</h1><p>SYNTHETIC TEST INPUT. No hardware microphone is accessed. This page is never deployed.</p>
-<button id="run" disabled>Run integration checks</button><pre id="results">Loading production interface with a test-only MediaStream…</pre>
+<button id="run" disabled>Run integration checks</button><button id="timing-run" disabled>Run timing and calibration checks</button><pre id="results">Loading production interface with a test-only MediaStream…</pre>
 <iframe id="app" title="Prestin with synthetic test input" src="/__tests/app.html"></iframe>
 <script type="module">
 const frame=document.getElementById('app'),run=document.getElementById('run'),results=document.getElementById('results');
 const log=text=>{results.textContent+='\n'+text;};
 const check=(condition,message)=>{if(!condition)throw Error(message);log('PASS '+message);};
 const wait=async(predicate)=>{const end=performance.now()+12000;while(!predicate()){if(performance.now()>end)throw Error('Timed out waiting for expected UI state');await new Promise(r=>setTimeout(r,50));}};
-frame.onload=()=>{run.disabled=false;results.textContent='Ready. Real Web Audio graph + production capture, worklet and UI. Only getUserMedia input is substituted.';};
+frame.onload=()=>{run.disabled=false;document.getElementById('timing-run').disabled=false;results.textContent='Ready. Real Web Audio graph + production capture, worklet and UI. Only getUserMedia input is substituted.';};
 if(frame.contentDocument?.readyState==='complete' && frame.contentWindow.fixture)frame.onload();
 run.onclick=async()=>{
  run.disabled=true;const win=frame.contentWindow,doc=frame.contentDocument,$=id=>doc.getElementById(id);
@@ -31,6 +31,42 @@ run.onclick=async()=>{
   check($('message').textContent.includes('not allowed'),'Denied permission provides recovery guidance');
   check($('status-text').textContent!=='Listening','Denied capture never displays a listening state');
   log('DONE — all integration checks passed. These checks do not validate physical microphone routing, iPhone Safari, or real-kit accuracy.');
- }catch(error){log('FAIL '+error.message);}
+ }catch(error){log('FAIL '+error.message);log('Observed gaps: '+JSON.stringify(win.fixture.gaps.slice(-6)));if($('status-text').textContent==='Listening')$('start-stop').click();}
+};
+document.getElementById('timing-run').onclick=async()=>{
+ const button=document.getElementById('timing-run');button.disabled=true;run.disabled=true;
+ const win=frame.contentWindow,doc=frame.contentDocument,$=id=>doc.getElementById(id);
+ try{
+  win.fixture.mode='synthetic';win.fixture.kind='kick';
+  $('calibrate-kit').click();
+  await wait(()=>$('status-text').textContent==='Listening');
+  for(const kind of ['kick','snare','hat']){
+    if(kind!=='kick')win.fixture.setInstrument(kind);
+    await wait(()=>$('calibration-progress').textContent==='6 / 6');
+    check(true,'Collected six isolated '+kind+' examples through the worklet');
+    $('next-instrument').click();
+  }
+  await wait(()=>$('status-text').textContent==='Stopped');
+  check($('kit-status').textContent.includes('Kit calibrated'),'Held-out kit validation passes and local profile is ready');
+  check(win.localStorage.getItem('prestin.kit.v1')!==null,'Kit fingerprints saved without raw audio');
+  win.fixture.kind='snare';$('click-enabled').checked=true;$('click-enabled').dispatchEvent(new Event('change'));
+  $('start-stop').click();await wait(()=>$('status-text').textContent==='Listening');
+  await wait(()=>!$('align-center').disabled);
+  check($('snare-stats').textContent.includes('spread'),'Real classified hits populate the snare distribution');
+  check($('reference-label').textContent==='Timing unaligned','No absolute placement claim before setting a center');
+  $('align-center').click();
+  await wait(()=>$('reference-label').textContent==='Personal center');
+  check($('snare-stats').textContent.includes('Centered'),'Steady hits group around the chosen center');
+  win.fixture.shift(.045);
+  await wait(()=>$('snare-stats').textContent.includes('behind'));
+  check(true,'A 45 ms synthetic input delay moves the observed distribution behind center');
+  const count=Number($('hit-count').textContent);win.fixture.emitGap();
+  check($('status-text').textContent==='Listening','Injected recoverable input gap does not stop capture');
+  await wait(()=>Number($('hit-count').textContent)>count+1);
+  check($('reference-label').textContent==='Personal center','Short gaps preserve the center while subsequent hits continue');
+  $('start-stop').click();await wait(()=>$('status-text').textContent==='Stopped');
+  check(win.fixture.tracks.every(t=>t.readyState==='ended'),'Calibrating and playing both release input on stop');
+  log('DONE — instrument calibration, centered timing, delayed-hit response and gap recovery passed. Synthetic input only.');
+ }catch(error){log('FAIL '+error.message);log('Observed gaps: '+JSON.stringify(win.fixture.gaps.slice(-6)));if($('status-text').textContent==='Listening')$('start-stop').click();}
 };
 </script></body></html>

@@ -1,0 +1,47 @@
+# v0.1 validation record
+
+Date: 19 December 2026. These results validate an initial prototype, not the aspirational product accuracy targets.
+
+## Automated tests
+
+`npm test` uses Node's built-in runner (28 tests). Coverage includes:
+
+- Isolated low-, mid-, and broadband synthetic strikes at 44.1/48 kHz.
+- Sample timestamp invariance across 128- and 317-sample input chunks.
+- Quiet background, silence, DC offset, non-finite samples, tonal decay, and a deterministic cymbal-like noise decay.
+- 80 ms-spaced strikes, a close reflected strike, and coincident synthetic sources. Coincident sources intentionally yield one unclassified event; this is not multi-instrument recognition.
+- Quiet-hit sensitivity, monotonic peak intensity, either-polarity near-full-scale input, and meter reset.
+- A one-hour session-data simulation with 72,000 events: bounded visual buffer and correct total count. This is not a one-hour audio/device endurance test.
+- Storage bounds/corruption/failure, including a browser-style blocked localStorage getter.
+- Mocked capture lifecycle: processing preferences, actual versus requested sample rate, track/context cleanup, pending permission cancellation, failed worklet initialization, denied permission, and stale-start isolation.
+- Actual production worklet imported with simulated host globals: silent outputs, absolute sample timestamps, meter messages, discontinuity reporting, and sensitivity changes.
+
+`npm run check` validates JavaScript syntax and referenced local imports/assets. It is not a full static type checker or Safari compatibility certification.
+
+## Browser integration
+
+The production interface was opened in the Codex in-app browser. An isolated local harness replaced only `getUserMedia` with a generated MediaStream. Actual browser AudioContext, MediaStreamAudioSourceNode, AudioWorklet, production capture code, DSP, session state, and UI were exercised. Eleven checks passed:
+
+1. Synthetic stream reaches the worklet and produces at least six visible hits.
+2. Audio-derived relative intensity appears.
+3. Audio-clock duration advances.
+4. Capture requests audio only.
+5. Stop releases all stream tracks.
+6. Stop displays a summary.
+7. A summary is persisted locally.
+8. The 390 px-wide interface has no horizontal overflow.
+9. Sensitivity control updates.
+10. Denied permission provides recovery guidance.
+11. Denied capture does not show a listening state.
+
+To reproduce: `npm run dev`, then open `http://127.0.0.1:4173/__tests/index.html` and press **Run integration checks**. The fixture is labeled synthetic and lives outside docs/. Test routes are only provided by the loopback development server; they are not published to Pages. Fixture summaries are on localhost, separate from the deployed origin.
+
+Visual inspection prompted moving Start/Stop above the metrics on narrow screens. The production page was also checked in the available desktop panel. Responsive layout is not evidence of physical iPhone compatibility.
+
+An attempted standalone headless Chrome/Playwright launch aborted in the execution sandbox. Its planned browser cases were not reported as passing; the supported in-app browser/harness checks above were used instead. An in-app browser-injected MutationObserver error was logged; Prestin source does not use MutationObserver and all harness assertions completed. Hardware microphone capture was not exercised in this environment.
+
+## Still unverified
+
+No real drum recordings or attached iPhone were supplied. Real-kit precision/recall, ghost notes, cymbal decay rejection in real rooms, simultaneous instrument recognition, Bluetooth/wired input routes, headphone music coexistence, input/visual latency, and 60-minute physical-device stability remain unverified. No recognition or timing-accuracy percentages are advertised.
+
+Use IPHONE_TEST.md for the first physical test. For a future labeled corpus, report onset precision/recall, false detections per minute, onset-error percentiles against independent ground truth, instrument confusion matrices, and multi-label metrics by overlap type. Split training/calibration from evaluation by recording/session, and report device, room, dynamics, and microphone placement separately.

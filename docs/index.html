@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101718">
+  <meta name="description" content="See your acoustic drum hits as you play. A private, on-device practice mirror.">
+  <title>Prestin — See your groove</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <a class="wordmark" href="./" aria-label="Prestin home"><svg aria-hidden="true" viewBox="0 0 28 28"><path d="M3 17h4V9h4v13h4V5h4v12h6"/></svg>prestin<span class="wordmark-dot">.</span></a>
+      <span class="version">EARLY ACCESS <span>v0.1</span></span>
+    </header>
+    <section class="intro" aria-labelledby="page-title">
+      <div><p class="eyebrow">YOUR ACOUSTIC PRACTICE MIRROR</p><h1 id="page-title">See your groove.</h1><p class="intro-copy">Your kit. Your rhythm. A little more insight.</p></div>
+      <div id="status" class="status" role="status"><span class="status-dot"></span><span id="status-text">Ready when you are</span></div>
+    </section>
+    <div id="message" class="message" role="alert" hidden></div>
+    <section class="practice-panel" aria-label="Live practice session">
+      <div class="session-header"><span class="eyebrow" id="session-label">PRACTICE SESSION</span><span class="local-label"><span aria-hidden="true">◈</span> Audio stays on your device</span></div>
+      <div class="metrics">
+        <div class="metric main-metric"><span class="metric-label">Detected hits</span><div class="big-number" id="hit-count">0</div><span class="metric-note">All transients · unclassified</span></div>
+        <div class="metric"><span class="metric-label">Session time</span><div class="number" id="duration">00:00</div><span class="metric-note">Time listening</span></div>
+        <div class="metric"><span class="metric-label">Latest intensity <span class="unit">/ 100</span></span><div class="number" id="intensity">—</div><span class="metric-note">Relative microphone level</span></div>
+      </div>
+      <div class="timeline-header"><h2><span class="lane-dot" aria-hidden="true"></span>Hit timeline</h2><span>Last 8 seconds</span></div>
+      <div class="timeline-wrap">
+        <canvas id="timeline" role="img" aria-label="Live detected transients over the last eight seconds. Taller marks indicate higher microphone intensity. Counts and latest intensity are displayed above."></canvas>
+        <div id="empty-state" class="empty-state"><span class="empty-icon" aria-hidden="true">∿</span><strong>Make yourself heard.</strong><span>Start listening, then play your kit.</span></div>
+      </div>
+      <div class="timeline-key"><span><i></i> Height shows relative intensity</span><span>Time in seconds · no beat reference</span></div>
+      <div class="input-section">
+        <div class="input-heading"><label for="input-meter">Microphone input</label><span id="input-value">Not listening</span></div>
+        <div id="input-meter" class="meter" role="meter" aria-label="Microphone peak level in decibels relative to full scale" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"><div id="meter-fill"></div><span class="meter-limit"></span></div>
+        <div class="meter-labels"><span>Quiet</span><span id="clip-status" role="status">Keep the loudest hits below clipping</span><span>Loud</span></div>
+      </div>
+      <div class="session-actions"><button id="start-stop" class="primary" type="button"><span class="button-icon" aria-hidden="true">●</span><span id="start-label">Start listening</span></button><p id="action-hint">Allow microphone access when asked.<br>No recording. No account. Just play.</p></div>
+    </section>
+    <div class="lower-grid">
+      <section class="settings-card" aria-labelledby="sensitivity-title"><div class="card-heading"><h2 id="sensitivity-title">Tune the listening</h2><span class="small-tag">DETECTION</span></div>
+        <div class="sensitivity-heading"><label for="sensitivity">Sensitivity</label><output id="sensitivity-value" for="sensitivity">55</output></div>
+        <input id="sensitivity" type="range" min="0" max="100" value="55" step="1" aria-describedby="sensitivity-help">
+        <div class="range-labels"><span>Fewer detections</span><span>Softer hits</span></div>
+        <p id="sensitivity-help">Missing hits? Raise it a little. Seeing extra hits from ringing cymbals or room noise? Lower it.</p>
+      </section>
+      <section class="notes-card" aria-labelledby="first-session-title"><div class="card-heading"><h2 id="first-session-title">A good first session</h2><span class="small-tag">QUICK START</span></div>
+        <ol><li>Place your phone securely, clear of the drums.</li><li>Tap start and play a few isolated strikes.</li><li>Check the input level, then play naturally.</li></ol><p>Keep Safari visible and your screen unlocked. Move the phone farther away if the input clips.</p>
+      </section>
+    </div>
+    <section id="summary" class="summary-card" aria-labelledby="summary-title" hidden><div class="card-heading"><h2 id="summary-title">Session complete</h2><button id="export" class="text-button" type="button">Export summary</button></div><p id="summary-text"></p><p id="storage-note" class="muted"></p></section>
+    <details class="details"><summary>Recent sessions <span id="history-count">0 saved on this device</span></summary><div id="history"></div><button id="clear-history" type="button" class="text-button" hidden>Clear saved sessions</button></details>
+    <details class="details"><summary>About this prototype <span>What the numbers mean</span></summary><div class="detail-content"><p>Prestin v0.1 detects broadband sound transients. A detected hit may be a drum strike, another sound, or resonance. Overlapping strikes may appear as one event. Ghost notes can be missed.</p><p>Intensity is a relative microphone measurement, not strike force or sound pressure level. Phone position, microphone processing, and overlapping sounds change it. Orange marks indicate near-full-scale input.</p><p>Instrument recognition, BPM, beat timing, kit calibration, and a metronome are planned. This version makes no timing-accuracy or recognition-accuracy claims.</p><p>Music playback compatibility depends on your iPhone and audio route and has not been verified. Prestin does not access or analyze music apps. Without a beat reference it cannot judge whether you are early or late to a song.</p><p>Audio is processed locally and never recorded or uploaded. Only sensitivity and up to 20 session summaries are saved in this browser. Downloaded exports contain summary measurements and audio settings, never raw audio.</p><dl id="diagnostics"><dt>Audio setup</dt><dd>Available after starting a session.</dd></dl></div></details>
+    <footer><span>Listen. Play. Notice.</span><a href="https://github.com/jarmovalmari/Prestin" target="_blank" rel="noopener noreferrer">Project &amp; feedback</a></footer>
+    <noscript><p class="message">Prestin needs JavaScript to process microphone audio. Enable JavaScript in Safari and reload.</p></noscript>
+  </main>
+</body>
+</html>

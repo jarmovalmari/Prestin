@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prestin local integration tests</title><style>body{font:16px system-ui;background:#101718;color:#eaf2e9;margin:24px}button{font:inherit;padding:12px 20px;margin:10px 0;background:#c1ef9a;border:0;border-radius:8px}pre{white-space:pre-wrap;line-height:1.6}iframe{width:390px;height:844px;border:1px solid #627262;max-width:100%}</style></head><body>
+<h1>Prestin local integration tests</h1><p>SYNTHETIC TEST INPUT. No hardware microphone is accessed. This page is never deployed.</p>
+<button id="run" disabled>Run integration checks</button><pre id="results">Loading production interface with a test-only MediaStream…</pre>
+<iframe id="app" title="Prestin with synthetic test input" src="/__tests/app.html"></iframe>
+<script type="module">
+const frame=document.getElementById('app'),run=document.getElementById('run'),results=document.getElementById('results');
+const log=text=>{results.textContent+='\n'+text;};
+const check=(condition,message)=>{if(!condition)throw Error(message);log('PASS '+message);};
+const wait=async(predicate)=>{const end=performance.now()+12000;while(!predicate()){if(performance.now()>end)throw Error('Timed out waiting for expected UI state');await new Promise(r=>setTimeout(r,50));}};
+frame.onload=()=>{run.disabled=false;results.textContent='Ready. Real Web Audio graph + production capture, worklet and UI. Only getUserMedia input is substituted.';};
+if(frame.contentDocument?.readyState==='complete' && frame.contentWindow.fixture)frame.onload();
+run.onclick=async()=>{
+ run.disabled=true;const win=frame.contentWindow,doc=frame.contentDocument,$=id=>doc.getElementById(id);
+ try{
+  $('start-stop').click();
+  await wait(()=>$('status-text').textContent==='Listening to your kit');
+  await wait(()=>Number($('hit-count').textContent)>=6);
+  check(Number($('hit-count').textContent)>=6,'AudioWorklet receives synthetic MediaStream and detects hits');
+  check($('intensity').textContent!=='—','Live intensity is populated from audio');
+  check($('duration').textContent!=='00:00','Session audio clock advances');
+  check(win.fixture.constraints[0].video===false,'Capture requests audio only');
+  $('start-stop').click();await wait(()=>$('status-text').textContent==='Session stopped');
+  check(win.fixture.tracks.every(track=>track.readyState==='ended'),'Stop releases all stream tracks');
+  check(!$('summary').hidden,'Stop displays a session summary');
+  check($('history-count').textContent!=='0 saved on this device','Summary saved locally');
+  check(doc.documentElement.scrollWidth<=win.innerWidth,'390px interface has no horizontal overflow');
+  const initial=$('sensitivity').value;$('sensitivity').value='72';$('sensitivity').dispatchEvent(new Event('input',{bubbles:true}));
+  check($('sensitivity-value').value==='72','Sensitivity control updates');
+  $('sensitivity').value=initial;$('sensitivity').dispatchEvent(new Event('input',{bubbles:true}));
+  win.fixture.mode='denied';$('start-stop').click();await wait(()=>!$('message').hidden);
+  check($('message').textContent.includes('not allowed'),'Denied permission provides recovery guidance');
+  check($('status-text').textContent!=='Listening to your kit','Denied capture never displays a listening state');
+  log('DONE — all integration checks passed. These checks do not validate physical microphone routing, iPhone Safari, or real-kit accuracy.');
+ }catch(error){log('FAIL '+error.message);}
+};
+</script></body></html>

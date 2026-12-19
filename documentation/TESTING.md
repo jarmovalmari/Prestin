@@ -45,3 +45,8 @@ An attempted standalone headless Chrome/Playwright launch aborted in the executi
 No real drum recordings or attached iPhone were supplied. Real-kit precision/recall, ghost notes, cymbal decay rejection in real rooms, simultaneous instrument recognition, Bluetooth/wired input routes, headphone music coexistence, input/visual latency, and 60-minute physical-device stability remain unverified. No recognition or timing-accuracy percentages are advertised.
 
 Use IPHONE_TEST.md for the first physical test. For a future labeled corpus, report onset precision/recall, false detections per minute, onset-error percentiles against independent ground truth, instrument confusion matrices, and multi-label metrics by overlap type. Split training/calibration from evaluation by recording/session, and report device, room, dynamics, and microphone placement separately.
+
+
+## Minimal interface revision — 19 December 2026
+
+The 28 automated tests and syntax/asset checks passed after removing decorative and instructional UI. The browser harness passed all eleven checks again, including the 390 px overflow check; the summary is now available inside collapsed Details. Desktop visual review confirmed Start/Stop, measurements, timeline, input meter, and sensitivity without onboarding copy. The audio DSP is unchanged.

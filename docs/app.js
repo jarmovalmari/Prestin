@@ -18,8 +18,8 @@ function showMessage(text) { $('message').textContent = text; $('message').hidde
 function setState(next) {
   state = next;
   $('status').classList.toggle('listening', state === 'listening');
-  $('status-text').textContent = { idle:'Ready when you are', starting:'Waiting for microphone…', listening:'Listening to your kit', stopping:'Finishing session…', stopped:'Session stopped' }[state];
-  $('start-label').textContent = { idle:'Start listening', starting:'Cancel', listening:'Stop session', stopping:'Stopping…', stopped:'Start new session' }[state];
+  $('status-text').textContent = { idle:'Stopped', starting:'Starting', listening:'Listening', stopping:'Stopping', stopped:'Stopped' }[state];
+  $('start-label').textContent = { idle:'Start', starting:'Cancel', listening:'Stop', stopping:'Stopping…', stopped:'Start' }[state];
   $('start-stop').disabled = state === 'stopping';
   $('start-stop').classList.toggle('active', state === 'listening');
   $('start-stop').querySelector('.button-icon').textContent = state === 'listening' ? '■' : '●';
@@ -30,7 +30,7 @@ async function requestWakeLock(generation) {
     const lock = await navigator.wakeLock.request('screen');
     if (generation !== actionGeneration || state !== 'listening') await lock.release();
     else wakeLock = lock;
-  } catch { /* Optional convenience. The UI always tells users to keep the screen awake. */ }
+  } catch { /* Optional convenience; capture still stops if the page becomes hidden. */ }
 }
 async function start() {
   const generation = ++actionGeneration;
@@ -44,9 +44,6 @@ async function start() {
     $('hit-count').textContent = '0'; displayedCount = 0;
     $('intensity').textContent = '—';
     $('summary').hidden = true;
-    $('empty-state').hidden = true;
-    $('session-label').textContent = 'LIVE SESSION';
-    $('action-hint').textContent = 'Play naturally. Keep Safari visible and your screen unlocked.';
     renderDiagnostics(settings);
     lastHeartbeat = performance.now();
     setState('listening');
@@ -66,17 +63,17 @@ async function stop(reason = '') {
     lastSummary = session.summary(reason || 'Stopped by drummer');
     frozenTime = lastSummary.duration;
     const saved = saveSummary(lastSummary);
-    $('summary-title').textContent = reason ? 'Session interrupted' : 'Session complete';
-    $('summary-text').textContent = `${lastSummary.detectedTransients} detected transients in ${formatDuration(lastSummary.duration)}. ${lastSummary.clippedSamples ? 'Clipping was detected; move the phone farther from the kit next time.' : 'No near-full-scale samples were detected.'}`;
-    $('storage-note').textContent = saved ? 'Summary saved on this device. No audio was recorded.' : 'Browser storage is unavailable or full. Export this summary to keep it.';
+    $('summary-title').textContent = reason ? 'Interrupted' : 'Last session';
+    $('summary-text').textContent = `${lastSummary.detectedTransients} hits · ${formatDuration(lastSummary.duration)}${lastSummary.clippedSamples ? ' · Clipping detected' : ''}`;
+    $('storage-note').textContent = saved ? '' : 'Browser storage is unavailable or full. Export this summary to keep it.';
+    $('storage-note').hidden = saved;
+    if (!saved) showMessage('Session could not be saved. Export it from Details to keep it.');
     $('summary').hidden = false;
     renderHistory();
   }
   await capture.stop();
   if (wakeLock) { await wakeLock.release().catch(() => {}); wakeLock = null; }
   level = 0;
-  $('session-label').textContent = 'PRACTICE SESSION';
-  $('action-hint').textContent = 'Microphone off. Start a new session whenever you’re ready.';
   setState(session ? 'stopped' : 'idle');
   if (reason) showMessage(reason);
 }
@@ -119,7 +116,7 @@ function renderDiagnostics(settings) {
 }
 function renderHistory() {
   const history = readHistory();
-  $('history-count').textContent = `${history.length} saved on this device`;
+  $('history-count').textContent = String(history.length);
   $('history').replaceChildren();
   for (const item of history) {
     const row = document.createElement('div'), date = document.createElement('span'), info = document.createElement('span');
@@ -127,11 +124,11 @@ function renderHistory() {
     info.textContent = `${item.detectedTransients} hits · ${formatDuration(item.duration)}`;
     row.append(date, info); $('history').append(row);
   }
-  if (!history.length) $('history').textContent = 'Your completed sessions will appear here.';
+  if (!history.length) $('history').textContent = 'No sessions.';
   $('clear-history').hidden = !history.length;
 }
 $('clear-history').addEventListener('click', () => {
-  if (clearHistory()) { renderHistory(); $('storage-note').textContent = 'Saved session history cleared. The latest summary remains available to export until you leave this page.'; }
+  if (clearHistory()) { renderHistory(); $('storage-note').textContent = ''; $('storage-note').hidden = true; }
   else showMessage('Browser storage could not be cleared. Try removing this website’s data in Safari settings.');
 });
 $('export').addEventListener('click', () => {
@@ -161,11 +158,11 @@ function render(now) {
   const db = amplitudeToDb(level);
   $('meter-fill').style.width = `${Math.max(0, (db + 60) / 60 * 100)}%`;
   $('input-meter').setAttribute('aria-valuenow', String(Math.round(Math.min(0, Math.max(-60, db)))));
-  $('input-value').textContent = listening ? (db <= -100 ? 'No input signal' : `${db.toFixed(0)} dBFS peak`) : 'Not listening';
+  $('input-value').textContent = listening ? (db <= -100 ? 'No input signal' : `${db.toFixed(0)} dBFS`) : '—';
   const clipping = listening && now < clipUntil;
   $('input-meter').classList.toggle('clipping', clipping);
   $('clip-status').classList.toggle('clipping', clipping);
-  const clipText = clipping ? 'Clipping — move phone farther away' : 'Keep the loudest hits below clipping';
+  const clipText = clipping ? 'Clipping — move phone farther away' : '';
   if ($('clip-status').textContent !== clipText) $('clip-status').textContent = clipText;
   if (listening) {
     session.trim(time);

@@ -11,7 +11,7 @@ This checklist is intentionally manual: there is no attached iPhone or acoustic 
 - Repeat softly, then loudly. Count misses and double detections. Do not interpret the count as instrument recognition.
 - Play a natural groove, some close doubles/flams, and simultaneous kick + hat and snare + hat. Note where events merge or cymbal decay creates extras.
 - If clipping appears, move the phone away. Do not simply lower detection sensitivity: it does not change microphone gain.
-- Stop. Confirm the microphone indicator clears, time stops, and the summary appears. Export the summary if useful.
+- Stop. Confirm the microphone indicator clears and time stops. Open Details to view or export the summary.
 
 ## Permissions and interruptions
 

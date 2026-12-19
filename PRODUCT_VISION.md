@@ -286,3 +286,7 @@ At the end, provide:
 - Clear instructions for testing on an iPhone with a real acoustic drum kit.
 - Recommended next development steps.
 The ultimate goal is to create an exceptionally useful, precise and intuitive practice companion for acoustic drummers.
+
+## Founder refinement — 19 December 2026
+
+Keep the practice interface extremely minimal. Remove marketing taglines, introductory copy, idle greetings, and routine instructional cards. Focus attention on the live playing visualization and essential controls. Secondary history and explanations should stay out of the main practice view.

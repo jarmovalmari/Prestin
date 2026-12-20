@@ -38,3 +38,33 @@ export function trainKit(examples) {
   for (const id of INSTRUMENTS) for (const f of examples[id].slice(4, 6)) if (classify(f, profile).instrument === id) matched++;
   return { ok: matched === 6, matched, total: 6, profile };
 }
+
+// Tentative two-source matching in normalized band energy. Kept separate from
+// the strict single-hit classifier used to validate an isolated kit profile.
+export function classifyHit(features, profile, clipped = false, attackBands) {
+  const single = classify(features, profile, false);
+  const fallback = single.instrument !== 'unknown' ? { instruments:[single.instrument], reason:clipped ? 'clipped-template-match' : single.reason } : { instruments:['unknown'], reason:single.reason };
+  if (clipped) return fallback;
+  if (clipped || !validProfile(profile) || !validFeatures(features)) return { instruments:['unknown'], reason:clipped ? 'clipped-uncertain' : single.reason };
+  if (Array.isArray(attackBands) && attackBands.length === 4) {
+    const scores=INSTRUMENTS.map(id=>({id,d:Math.sqrt(attackBands.reduce((sum,v,i)=>sum+(v-profile.classes[id].center[i])**2,0))})).sort((a,b)=>a.d-b.d);
+    if(scores[0].d<.3 && scores[1].d-scores[0].d>.08) return {instruments:[scores[0].id],reason:'new-band-attack'};
+    return {instruments:['unknown'],reason:'masked-attack'};
+  }
+  const bandDistance = (a,b) => Math.sqrt(a.slice(0,4).reduce((sum,v,i)=>sum+(v-b[i])**2,0));
+  const alone = Math.min(...INSTRUMENTS.map(id=>bandDistance(features,profile.classes[id].center)));
+  const fits=[];
+  for(let a=0;a<INSTRUMENTS.length;a++)for(let b=a+1;b<INSTRUMENTS.length;b++) {
+    const first=INSTRUMENTS[a],second=INSTRUMENTS[b];
+    const x=profile.classes[first].center,y=profile.classes[second].center;
+    if(bandDistance(x,y)<.2)continue;
+    for(let n=1;n<20;n++) {
+      const weight=n/20,mix=x.map((v,i)=>weight*v+(1-weight)*y[i]);
+      fits.push({d:bandDistance(features,mix),instruments:[first,second]});
+    }
+  }
+  fits.sort((a,b)=>a.d-b.d);
+  const best=fits[0], alternative=fits.find(f=>f.instruments.join()!==best?.instruments.join());
+  if(best && best.d<.035 && best.d<alone*.5 && (!alternative || alternative.d-best.d>.015)) return {instruments:best.instruments,reason:'possible-overlap'};
+  return fallback;
+}

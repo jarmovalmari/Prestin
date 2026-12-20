@@ -1,13 +1,13 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prestin local integration tests</title><style>body{font:16px system-ui;background:#101718;color:#eaf2e9;margin:24px}button{font:inherit;padding:12px 20px;margin:10px 0;background:#c1ef9a;border:0;border-radius:8px}pre{white-space:pre-wrap;line-height:1.6}iframe{width:390px;height:844px;border:1px solid #627262;max-width:100%}</style></head><body>
 <h1>Prestin local integration tests</h1><p>SYNTHETIC TEST INPUT. No hardware microphone is accessed. This page is never deployed.</p>
-<button id="run" disabled>Run integration checks</button><button id="timing-run" disabled>Run timing and calibration checks</button><pre id="results">Loading production interface with a test-only MediaStream…</pre>
+<button id="run" disabled>Run integration checks</button><button id="timing-run" disabled>Run timing and calibration checks</button><button id="pad-run" disabled>Run pad and clipping checks</button><pre id="results">Loading production interface with a test-only MediaStream…</pre>
 <iframe id="app" title="Prestin with synthetic test input" src="/__tests/app.html"></iframe>
 <script type="module">
 const frame=document.getElementById('app'),run=document.getElementById('run'),results=document.getElementById('results');
 const log=text=>{results.textContent+='\n'+text;};
 const check=(condition,message)=>{if(!condition)throw Error(message);log('PASS '+message);};
 const wait=async(predicate)=>{const end=performance.now()+12000;while(!predicate()){if(performance.now()>end)throw Error('Timed out waiting for expected UI state');await new Promise(r=>setTimeout(r,50));}};
-frame.onload=()=>{run.disabled=false;document.getElementById('timing-run').disabled=false;results.textContent='Ready. Real Web Audio graph + production capture, worklet and UI. Only getUserMedia input is substituted.';};
+frame.onload=()=>{run.disabled=false;document.getElementById('timing-run').disabled=false;document.getElementById('pad-run').disabled=false;results.textContent='Ready. Real Web Audio graph + production capture, worklet and UI. Only getUserMedia input is substituted.';};
 if(frame.contentDocument?.readyState==='complete' && frame.contentWindow.fixture)frame.onload();
 run.onclick=async()=>{
  run.disabled=true;const win=frame.contentWindow,doc=frame.contentDocument,$=id=>doc.getElementById(id);
@@ -31,7 +31,7 @@ run.onclick=async()=>{
   check($('message').textContent.includes('not allowed'),'Denied permission provides recovery guidance');
   check($('status-text').textContent!=='Listening','Denied capture never displays a listening state');
   log('DONE — all integration checks passed. These checks do not validate physical microphone routing, iPhone Safari, or real-kit accuracy.');
- }catch(error){log('FAIL '+error.message);log('Observed gaps: '+JSON.stringify(win.fixture.gaps.slice(-6)));if($('status-text').textContent==='Listening')$('start-stop').click();}
+ }catch(error){log('FAIL '+error.message);log('Recent hits: '+JSON.stringify(win.fixture.hits.slice(-8)));log('Observed gaps: '+JSON.stringify(win.fixture.gaps.slice(-6)));if($('status-text').textContent==='Listening')$('start-stop').click();}
 };
 document.getElementById('timing-run').onclick=async()=>{
  const button=document.getElementById('timing-run');button.disabled=true;run.disabled=true;
@@ -91,6 +91,38 @@ document.getElementById('timing-run').onclick=async()=>{
   await wait(()=>$('status-text').textContent==='Stopped');
   check(!$('latency-progress').textContent.includes('applied') && Number($('latency-ms').value)===71,'Unrelated regular strikes fail calibration without replacing latency');
   log('DONE — kit calibration, manual timing, gap recovery and measured latency passed. Synthetic input only.');
- }catch(error){log('FAIL '+error.message);log('Observed gaps: '+JSON.stringify(win.fixture.gaps.slice(-6)));if($('status-text').textContent==='Listening')$('start-stop').click();}
+ }catch(error){log('FAIL '+error.message);log('Recent hits: '+JSON.stringify(win.fixture.hits.slice(-8)));log('Observed gaps: '+JSON.stringify(win.fixture.gaps.slice(-6)));if($('status-text').textContent==='Listening')$('start-stop').click();}
+};
+document.getElementById('pad-run').onclick=async()=>{
+ const button=document.getElementById('pad-run');button.disabled=true;
+ const win=frame.contentWindow,doc=frame.contentDocument,$=id=>doc.getElementById(id);
+ try{
+  win.fixture.mode='speaker';win.fixture.padEnabled=false;win.fixture.padGenerated=0;
+  $('practice-mode').value='pad';$('practice-mode').dispatchEvent(new Event('change'));
+  check(!$('pad-row').hidden && $('kick-row').hidden && $('kit-controls').hidden,'Pad mode shows one lane without kit calibration');
+  check($('click-enabled').checked && $('click-route').textContent.includes('speaker'),'Pad mode enables the speaker click');
+  $('start-stop').click();await wait(()=>$('status-text').textContent==='Listening');
+  await wait(()=>win.fixture.analysisContext.currentTime>1.8);
+  check(Number($('hit-count').textContent)===0,'Actual scheduled speaker clicks through a 25 ms audio loopback are not counted as pad hits');
+  check(win.fixture.constraints.at(-1).audio.echoCancellation.ideal===true,'Pad capture requests echo cancellation');
+  win.fixture.padEnabled=true;await wait(()=>Number($('hit-count').textContent)>=6);
+  check($('pad-stats').textContent.includes('spread'),'Pad strikes on and 20 ms after clicks reach the timing lane');
+  check(doc.documentElement.scrollWidth<=win.innerWidth,'Single-lane pad view fits 390 px');
+  $('start-stop').click();await wait(()=>$('status-text').textContent==='Stopped');
+  check(win.fixture.tracks.every(t=>t.readyState==='ended'),'Pad stop releases microphone input');
+  $('practice-mode').value='kit';$('practice-mode').dispatchEvent(new Event('change'));
+  win.fixture.mode='synthetic';win.fixture.kind='snare';win.fixture.loud=true;
+  $('label-mode').value='snare';$('label-mode').dispatchEvent(new Event('change'));
+  $('click-enabled').checked=true;$('click-enabled').dispatchEvent(new Event('change'));
+  $('start-stop').click();await wait(()=>$('status-text').textContent==='Listening');
+  await wait(()=>Number($('hit-count').textContent)>=4);
+  check($('snare-stats').textContent.includes('hits'),'Digitally clipped snare strikes remain in their lane');
+  check(!$('snare-stats').textContent.includes('spread'),'Clipped hits are excluded from precise timing statistics');
+  check($('clip-status').textContent.includes('clipping'),'Clipping remains visible without stopping capture');
+  $('start-stop').click();await wait(()=>$('status-text').textContent==='Stopped');
+  win.fixture.loud=false;
+  check(win.fixture.tracks.every(t=>t.readyState==='ended'),'Clipped-hit session stops and releases input');
+  log('DONE — speaker pad mode and visible clipped-hit checks passed. Synthetic input only.');
+ }catch(error){log('FAIL '+error.message);log('Recent hits: '+JSON.stringify(win.fixture.hits.slice(-8)));log('Observed gaps: '+JSON.stringify(win.fixture.gaps.slice(-6)));if($('status-text').textContent==='Listening')$('start-stop').click();}
 };
 </script></body></html>

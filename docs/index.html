@@ -7,8 +7,8 @@
   <meta name="description" content="Live acoustic drum analysis.">
   <title>Prestin</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=0.3.0">
-  <script type="module" src="./app.js?v=0.3.0"></script>
+  <link rel="stylesheet" href="./styles.css?v=0.4.0">
+  <script type="module" src="./app.js?v=0.4.0"></script>
 </head>
 <body>
   <main>
@@ -18,8 +18,9 @@
       <div id="status" class="sr-only" role="status"><span id="status-text">Stopped</span></div>
     </header>
     <div id="message" class="message" role="alert" hidden></div>
+    <label class="mode-control">Mode <select id="practice-mode" aria-label="Practice mode"><option value="kit">Drum kit</option><option value="pad">Practice pad</option></select></label>
     <section class="reference-controls" aria-label="Timing reference">
-      <label class="click-switch"><input id="click-enabled" type="checkbox">Click <span class="muted">· headphones</span></label>
+      <label class="click-switch"><input id="click-enabled" type="checkbox">Click <span id="click-route" class="muted">· headphones</span></label>
       <label class="bpm-control"><input id="bpm" type="number" min="40" max="240" step="1" value="120" aria-label="Metronome BPM"><span>BPM</span></label>
       <select id="subdivision" aria-label="Timing grid"><option value="1">1/4</option><option value="2" selected>1/8</option><option value="3">Triplets</option><option value="4">1/16</option></select>
     </section>
@@ -30,14 +31,17 @@
     </section>
     <section class="timing-lanes" aria-label="Instrument timing">
       <div class="axis" id="timing-axis"><span id="axis-left">Recent hits</span><span id="axis-center"></span><span id="axis-right">Now</span></div>
-      <section class="lane hat"><div class="lane-header"><h2>Hi-hat</h2><span id="hat-stats">—</span></div><canvas id="hat-lane" role="img" aria-label="Hi-hat hit timing"></canvas></section>
-      <section class="lane snare"><div class="lane-header"><h2>Snare</h2><span id="snare-stats">—</span></div><canvas id="snare-lane" role="img" aria-label="Snare hit timing"></canvas></section>
-      <section class="lane kick"><div class="lane-header"><h2>Bass drum</h2><span id="kick-stats">—</span></div><canvas id="kick-lane" role="img" aria-label="Bass drum hit timing"></canvas></section>
+      <section id="hat-row" class="lane hat"><div class="lane-header"><h2>Hi-hat</h2><span id="hat-stats">—</span></div><canvas id="hat-lane" role="img" aria-label="Hi-hat hit timing"></canvas></section>
+      <section id="snare-row" class="lane snare"><div class="lane-header"><h2>Snare</h2><span id="snare-stats">—</span></div><canvas id="snare-lane" role="img" aria-label="Snare hit timing"></canvas></section>
+      <section id="kick-row" class="lane kick"><div class="lane-header"><h2>Bass drum</h2><span id="kick-stats">—</span></div><canvas id="kick-lane" role="img" aria-label="Bass drum hit timing"></canvas></section>
+      <section id="pad-row" class="lane pad" hidden><div class="lane-header"><h2>Practice pad</h2><span id="pad-stats">—</span></div><canvas id="pad-lane" role="img" aria-label="Practice pad hit timing"></canvas></section>
+      <section id="unknown-row" class="lane unknown" hidden><div class="lane-header"><h2>Unclassified</h2><span id="unknown-stats">—</span></div><canvas id="unknown-lane" role="img" aria-label="Unclassified hit timing"></canvas></section>
       <div class="session-meta"><span><span id="hit-count">0</span> hits · <span id="duration">00:00</span></span><span id="unknown-count">0 unclassified</span></div>
     </section>
-    <div class="kit-controls"><span id="kit-status">Kit not calibrated</span><button id="calibrate-kit" class="text-button" type="button">Calibrate kit</button></div>
+    <div id="kit-controls" class="kit-controls"><span id="kit-status">Kit not calibrated</span><button id="calibrate-kit" class="text-button" type="button">Calibrate kit</button></div>
     <details class="details"><summary>Settings &amp; details</summary>
-      <div class="setting-row"><span>Headphone latency</span><button id="measure-latency" class="text-button" type="button">Measure</button></div>
+      <div id="headphone-latency" class="setting-row"><span>Headphone latency</span><button id="measure-latency" class="text-button" type="button">Measure</button></div>
+      <p id="pad-note" class="measurement-note" hidden>Speaker mode has its own manual latency value. Echo filtering is experimental; use a moderate click volume. The 71 ms preset is not a measurement of the speaker route.</p>
       <section id="latency-calibration" class="calibration" aria-label="Latency calibration" hidden>
         <div class="card-heading"><h2>Measure latency</h2><button id="cancel-latency" class="text-button" type="button">Close</button></div>
         <p>Place a wired headphone beside the active microphone. Keep quiet while 8 clicks play. Use the same audio route for practice.</p>
@@ -50,7 +54,7 @@
       <p>Latest relative intensity: <span id="intensity">—</span> / 100</p>
       <p class="measurement-note">Each dot is a detected hit. The curve shows the last 32 matched hits per lane, up to 30 seconds. A narrow group means consistent placement. Spread is the width containing the middle 80% of these hits.</p>
       <p class="measurement-note">Timing uses the nearest selected subdivision after subtracting the latency correction. The 71 ms starting value is a preset, not a measurement of this device. Increase latency to move hits earlier; decrease it to move them later. Measure again after changing the audio route. The click test includes speaker-to-microphone travel and detector delay; it cannot establish exact drum-onset accuracy. Ahead/behind describes placement, not a proven tempo trend.</p>
-      <p class="measurement-note">Use headphones with the click; speaker clicks can be detected as hits. Auto labels are experimental kit-template matches. Overlap, ghosts, and unfamiliar sounds can be missed or mislabeled. Manual mode labels every hit as the selected instrument; play that instrument alone.</p>
+      <p class="measurement-note">Use headphones in Drum kit mode. Practice pad mode requests echo cancellation and filters recognizable speaker clicks; room echoes can still leak through. Auto kit labels, including possible overlapping pairs, are experimental template matches. Overlap, ghosts, and unfamiliar sounds can be missed or mislabeled. Manual mode labels every hit as the selected instrument; play that instrument alone. Hollow dots show clipped or uncertain hits and are excluded from timing statistics. Clipping cannot be undone in software; lower input gain if your device supports it or move the phone farther away.</p>
       <section id="summary" aria-labelledby="summary-title" hidden><div class="card-heading"><h2 id="summary-title">Last session</h2><button id="export" class="text-button" type="button">Export</button></div><p id="summary-text"></p><p id="storage-note" class="muted" hidden></p></section>
       <div class="card-heading"><h2>History</h2><span id="history-count">0</span></div><div id="history"></div><button id="clear-history" type="button" class="text-button" hidden>Clear history</button>
       <p class="measurement-note">Audio stays on your device. Kit fingerprints and summaries are saved locally; no recordings. Capture stops when Safari is hidden. Headphone routing and music compatibility need device testing.</p>

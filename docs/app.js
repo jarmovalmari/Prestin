@@ -1,22 +1,25 @@
-import { LatencyMeasurement, loadLatency, saveLatency, validLatency } from './model/latency.js?v=0.3.0';
-import { AudioCapture, microphoneError } from './audio/capture.js?v=0.3.0';
-import { Metronome } from './audio/metronome.js?v=0.3.0';
-import { amplitudeToDb, relativeIntensity } from './dsp/onset-detector.js?v=0.3.0';
-import { classify, trainKit, INSTRUMENTS } from './dsp/classifier.js?v=0.3.0';
-import { TimingReference, laneStats } from './model/timing.js?v=0.3.0';
-import { loadKit, saveKit } from './model/kit.js?v=0.3.0';
-import { Session, formatDuration } from './model/session.js?v=0.3.0';
-import { readSensitivity, saveSensitivity, readHistory, saveSummary, clearHistory } from './model/storage.js?v=0.3.0';
-import { TimingView } from './ui/timing-view.js?v=0.3.0';
+import { isSpeakerClick } from './dsp/click-filter.js?v=0.4.0';
+import { LatencyMeasurement, loadLatency, saveLatency, validLatency } from './model/latency.js?v=0.4.0';
+import { AudioCapture, microphoneError } from './audio/capture.js?v=0.4.0';
+import { Metronome } from './audio/metronome.js?v=0.4.0';
+import { amplitudeToDb, relativeIntensity } from './dsp/onset-detector.js?v=0.4.0';
+import { classifyHit, trainKit, INSTRUMENTS } from './dsp/classifier.js?v=0.4.0';
+import { TimingReference, laneStats } from './model/timing.js?v=0.4.0';
+import { loadKit, saveKit } from './model/kit.js?v=0.4.0';
+import { Session, formatDuration } from './model/session.js?v=0.4.0';
+import { readSensitivity, saveSensitivity, readHistory, saveSummary, clearHistory } from './model/storage.js?v=0.4.0';
+import { TimingView } from './ui/timing-view.js?v=0.4.0';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
+const displayInstruments = [...INSTRUMENTS, 'pad', 'unknown'];
 const names = { kick: 'Bass drum', snare: 'Snare', hat: 'Hi-hat' };
-const view = new TimingView(Object.fromEntries(INSTRUMENTS.map(id => [id, $(`${id}-lane`)])));
+const view = new TimingView(Object.fromEntries(displayInstruments.map(id => [id, $(`${id}-lane`)])));
 let state = 'idle', session = null, lastSummary = null, frozenAudioTime = 0;
 let level = 0, clipUntil = 0, lastHeartbeat = 0, renderAt = 0, recoveryUntil = 0;
 let wakeLock = null, actionGeneration = 0, recent = [], unknownCount = 0;
 let reference = null, metronome = null, kit = loadKit(), calibration = null, listenMode = 'play';
+let practiceMode = 'kit', ignoredClicks = 0;
 let sensitivity = readSensitivity();
 let latency = loadLatency(), latencyMeasurement = null;
 $('latency-ms').value = latency.ms;
@@ -31,9 +34,11 @@ function setState(next) {
   $('start-stop').classList.toggle('active', state === 'listening');
   $('start-stop').querySelector('.button-icon').textContent = state === 'listening' ? '■' : '●';
   $('calibrate-kit').disabled = ['starting', 'listening', 'stopping'].includes(state);
+  $('practice-mode').disabled = ['starting', 'listening', 'stopping'].includes(state);
   for (const id of ['click-enabled', 'bpm', 'subdivision', 'label-mode', 'latency-ms']) $(id).disabled = !!calibration || listenMode === 'latency' && ['starting', 'listening', 'stopping'].includes(state);
   $('measure-latency').disabled = ['starting', 'listening', 'stopping'].includes(state);
   $('begin-latency').disabled = ['starting', 'listening', 'stopping'].includes(state);
+  if (practiceMode === 'pad') $('label-mode').disabled = true;
 }
 function updateKitStatus() {
   text('kit-status', $('label-mode').value !== 'auto' ? 'Manual labels · single instrument' : kit ? 'Kit calibrated · experimental' : 'Kit not calibrated');
@@ -65,10 +70,10 @@ async function start(mode = 'play') {
   if (mode !== 'latency') $('latency-calibration').hidden = true;
   showMessage(''); setState('starting');
   try {
-    const settings = await capture.start(sensitivity);
+    const settings = await capture.start(sensitivity, mode === 'latency' ? 'kit' : practiceMode);
     if (generation !== actionGeneration) return;
     session = new Session(settings.startedAt, settings, sensitivity);
-    frozenAudioTime = settings.startedAt; level = 0; clipUntil = 0; unknownCount = 0; recent = [];
+    frozenAudioTime = settings.startedAt; level = 0; clipUntil = 0; unknownCount = 0; ignoredClicks = 0; recent = [];
     text('hit-count', '0'); text('intensity', '—'); $('summary').hidden = true;
     renderDiagnostics(settings); lastHeartbeat = performance.now();
     setState('listening'); prepareReference();
@@ -93,12 +98,13 @@ async function stop(reason = '') {
     lastSummary = session.summary(reason || 'Stopped by drummer');
     frozenAudioTime = session.lastAudioTime;
     lastSummary.unclassifiedHits = unknownCount;
-    lastSummary.labelMode = $('label-mode').value;
+    lastSummary.labelMode = practiceMode === 'pad' ? 'pad' : $('label-mode').value;
+    lastSummary.practiceMode = practiceMode; lastSummary.filteredClicks = ignoredClicks;
     lastSummary.metronomeGaps = session.metronomeGaps ?? 0;
     lastSummary.timing = reference ? { bpm: reference.bpm, subdivision: reference.subdivision,
       latencyMs: latency.ms, latencySource: latency.source,
       toleranceMs: Number($('tolerance').value), window: 'Last 32 hits per lane, up to 30 seconds; current reference only',
-      lanes: Object.fromEntries(INSTRUMENTS.map(id => [id, laneStats(laneEvents(id), Number($('tolerance').value))])) } : null;
+      lanes: Object.fromEntries(displayInstruments.map(id => [id, laneStats(laneEvents(id), Number($('tolerance').value))])) } : null;
     const saved = saveSummary(lastSummary);
     text('summary-title', reason ? 'Interrupted' : 'Last session');
     text('summary-text', `${lastSummary.detectedTransients} hits · ${formatDuration(lastSummary.duration)} · ${unknownCount} unclassified${lastSummary.clippedSamples ? ' · Clipping detected' : ''}`);
@@ -114,18 +120,22 @@ async function stop(reason = '') {
 }
 function onAudio(data) {
   if (state !== 'listening' || !session) return;
+  if (data.type === 'filtered-click') { ignoredClicks++; return; }
   if (data.type === 'hit') {
     text('intensity', String(Math.round(relativeIntensity(data.peak))));
     if (latencyMeasurement) { latencyMeasurement.add(data); return; }
     if (calibration) { collectCalibration(data); return; }
+    if (practiceMode === 'pad' && isSpeakerClick(data, reference)) { ignoredClicks++; return; }
     const mode = $('label-mode').value;
-    const result = mode === 'auto' ? classify(data.features, kit, data.clipped) : { instrument: mode, reason:'manual' };
-    // Saturated input cannot support a reliable timing judgment, even in manual mode.
-    const deviation = !data.clipped && reference ? reference.deviation(data.time) : null;
-    const event = { ...data, ...result, deviation };
+    const result = practiceMode === 'pad' ? { instruments:['pad'], reason:'single-source' } :
+      mode === 'auto' ? classifyHit(data.features, kit, data.clipped, data.attackBands) : { instruments:[mode], reason:'manual' };
+    const deviation = reference ? reference.deviation(data.time) : null;
+    const timingReliable = !data.clipped && result.reason !== 'possible-overlap' && result.instruments[0] !== 'unknown';
+    const event = { ...data, ...result, deviation, timingReliable };
     session.addHit(event);
-    if (result.instrument === 'unknown') unknownCount++;
-    recent.push(event); trimRecent(data.time);
+    if (result.instruments[0] === 'unknown') unknownCount++;
+    for (const instrument of result.instruments) recent.push({ ...event, instrument });
+    trimRecent(data.time);
   } else if (data.type === 'levels') {
     session.addLevels(data); level = data.peak; lastHeartbeat = performance.now();
     if (data.clippedSamples) clipUntil = performance.now() + 2500;
@@ -163,8 +173,10 @@ function updateCalibration() {
 function collectCalibration(hit) {
   const id = INSTRUMENTS[calibration.index], examples = calibration.examples[id];
   if (examples.length >= 6 || hit.time - calibration.lastTime < .3 || !hit.features) return;
-  if (hit.clipped) { text('calibration-prompt', 'Clipping — move the phone farther away.'); return; }
+  // Keep usable clipped examples; held-out kit validation still decides whether
+  // the sounds are separable. Clipping must not silently erase loud snares.
   calibration.lastTime = hit.time; examples.push(hit.features); updateCalibration();
+  if (hit.clipped) text('calibration-prompt', 'Captured · input clipped');
 }
 $('calibrate-kit').addEventListener('click', () => {
   calibration = { index:0, examples:{ kick:[], snare:[], hat:[] }, lastTime:-Infinity };
@@ -189,9 +201,9 @@ $('latency-ms').addEventListener('change', () => {
   const ms = Number($('latency-ms').value);
   if ($('latency-ms').value === '' || !validLatency(ms)) { $('latency-ms').value = latency.ms; showMessage('Latency must be between 0 and 350 ms.'); return; }
   latency = { ms, source:'manual' };
-  const saved = saveLatency(latency);
+  const saved = saveLatency(latency, undefined, practiceMode);
   // Recalculate the visible window against the same click epoch; never shift the click.
-  if (reference) { reference.latencyMs = ms; for (const e of recent) e.deviation = e.clipped ? null : reference.deviation(e.time); }
+  if (reference) { reference.latencyMs = ms; for (const e of recent) e.deviation = reference.deviation(e.time); }
   showMessage(saved ? '' : 'Latency changed for this visit. Browser storage could not save it.');
 });
 $('measure-latency').addEventListener('click', () => {
@@ -205,7 +217,7 @@ async function finishLatency() {
   if (!result.ok) { text('latency-progress', result.reason); return; }
   latency = { ms:result.ms, source:'measured', matched:result.matched, spreadMs:result.spreadMs };
   $('latency-ms').value = latency.ms;
-  const saved = saveLatency(latency);
+  const saved = saveLatency(latency, undefined, practiceMode);
   text('latency-progress', `${latency.ms} ms applied · ${result.matched} clicks · spread ${result.spreadMs} ms${saved ? '' : ' · not saved'}`);
 }
 for (const id of ['click-enabled', 'bpm', 'subdivision']) $(id).addEventListener('change', () => { showMessage(''); prepareReference(); });
@@ -245,6 +257,7 @@ function render(now) {
   if (now - renderAt < 1000 / 30 || document.hidden) return; renderAt = now;
   const listening = state === 'listening', audioTime = listening ? capture.time : frozenAudioTime;
   if (listening) trimRecent(audioTime);
+  $('unknown-row').hidden = practiceMode === 'pad' || !recent.some(e => e.instrument === 'unknown');
   if (listening && latencyMeasurement && audioTime > latencyMeasurement.end) void finishLatency();
   const tolerance = Number($('tolerance').value) || 20;
   view.draw(recent, { now:audioTime, reference, tolerance });
@@ -253,7 +266,7 @@ function render(now) {
   const range = reference ? Math.round(Math.min(120, reference.step * 500)) : 0;
   text('axis-left', reference ? `Ahead · −${range} ms` : 'Recent hits'); text('axis-center', reference ? `Center ±${tolerance} ms` : ''); text('axis-right', reference ? `+${range} ms · Behind` : 'Now');
   text('reference-label', reference ? `${latency.ms} ms · ${latency.source}` : $('click-enabled').checked ? 'Click on · start to measure' : 'Click off · activity only');
-  for (const id of INSTRUMENTS) {
+  for (const id of displayInstruments) {
     const events = laneEvents(id), stats = reference ? laneStats(events, tolerance) : null;
     let label = events.length ? `${events.length} hits` : '—';
     if (stats?.count >= 4) {
@@ -267,8 +280,21 @@ function render(now) {
   $('input-meter').setAttribute('aria-valuenow', String(Math.round(Math.min(0, Math.max(-60, db)))));
   text('input-value', listening ? db <= -100 ? 'No input signal' : `${db.toFixed(0)} dBFS` : '—');
   const clipping = listening && now < clipUntil;
-  $('input-meter').classList.toggle('clipping', clipping); text('clip-status', clipping ? 'Clipping — move phone farther away' : '');
+  $('input-meter').classList.toggle('clipping', clipping); text('clip-status', clipping ? 'Input clipping · hollow hits, intensity limited' : '');
   if (now > recoveryUntil) text('recovery-status', '');
   if (listening && now - lastHeartbeat > 5000) void stop('No microphone input for 5 seconds. Check the audio route and try again.');
 }
+$('practice-mode').addEventListener('change', () => {
+  practiceMode = $('practice-mode').value; recent = []; reference = null;
+  latency = loadLatency(undefined, practiceMode); $('latency-ms').value = latency.ms;
+  $('headphone-latency').hidden = practiceMode === 'pad';
+  $('latency-calibration').hidden = true;
+  $('pad-note').hidden = practiceMode !== 'pad';
+  for (const id of INSTRUMENTS) $(`${id}-row`).hidden = practiceMode === 'pad';
+  $('unknown-count').hidden = practiceMode === 'pad';
+  $('pad-row').hidden = practiceMode !== 'pad'; $('kit-controls').hidden = practiceMode === 'pad';
+  $('unknown-row').hidden = true; text('click-route', practiceMode === 'pad' ? '· speaker' : '· headphones');
+  $('click-enabled').checked = practiceMode === 'pad';
+  setState(state); updateKitStatus();
+});
 updateKitStatus(); renderHistory(); requestAnimationFrame(render);

@@ -3,22 +3,32 @@
  * This is a broadband transient detector, NOT an instrument classifier.
  */
 export class OnsetDetector {
-  constructor(sampleRate, sensitivity = 55) {
+  constructor(sampleRate, sensitivity = 55, { padMode = false } = {}) {
     if (!Number.isFinite(sampleRate) || sampleRate < 8000) throw new RangeError('Invalid sample rate');
     this.sampleRate = sampleRate;
+    this.padMode = padMode;
+    this.padCoefficient = Math.exp(-2 * Math.PI * 2300 / sampleRate);
     this.hop = Math.max(1, Math.round(sampleRate * 0.002));
-    this.refractory = Math.round(sampleRate * 0.055);
+    this.refractory = Math.round(sampleRate * (padMode ? .035 : .055));
     this.peakWindow = Math.round(sampleRate * 0.012);
     this.hpCoefficient = Math.exp(-2 * Math.PI * 30 / sampleRate);
     this.attackCoefficient = Math.exp(-2 * Math.PI * 700 / sampleRate);
+    this.hatCoefficient = Math.exp(-2 * Math.PI * 2500 / sampleRate);
     this.reset();
     this.setSensitivity(sensitivity);
   }
-  reset() {
+  reset(preserveDecay = false) {
+    const retained = {};
+    if (preserveDecay) for (const key of ['previousInput','previousHighpass','previousAttack','attackBandEnvelope','previousAttackRms','hatStage1','hatStage2','previousHatInput','hatEnvelope','previousHatRms','previousRms','attackEnvelope','envelopeHold','quietFrames','baseline','noise','padInputs','padOutputs']) retained[key] = this[key];
+    const previousOnset = this.lastOnset - this.position;
     this.position = 0;
+    this.gapWarmup = preserveDecay ? 2 : 0;
+    this.padInputs = [0,0,0,0]; this.padOutputs = [0,0,0,0];
     this.previousInput = 0;
     this.previousHighpass = 0;
     this.previousAttack = 0;
+    this.hatStage1 = 0; this.hatStage2 = 0; this.previousHatInput = 0;
+    this.hatSum = 0; this.hatEnvelope = 0; this.previousHatRms = 0;
     this.attackBandEnvelope = 0;
     this.previousAttackRms = 0;
     this.sum = 0;
@@ -38,6 +48,12 @@ export class OnsetDetector {
     this.monitorPeak = 0;
     this.monitorCount = 0;
     this.monitorClipped = 0;
+    if (preserveDecay) { Object.assign(this, retained); this.lastOnset = previousOnset; }
+  }
+  releaseSpeakerClick() {
+    // Called only for a recognized speaker tone, not for drum/pad candidates.
+    this.lastOnset = -Infinity; this.attackEnvelope = 0; this.attackBandEnvelope = 0; this.hatEnvelope = 0;
+    this.baseline = 0;
   }
   setSensitivity(value) {
     if (!Number.isFinite(value)) return;
@@ -52,11 +68,20 @@ export class OnsetDetector {
       const x = Number.isFinite(samples[i]) ? samples[i] : 0;
       const amplitude = Math.abs(x);
       const clipped = amplitude >= 0.985;
-      const highpass = x - this.previousInput + this.hpCoefficient * this.previousHighpass;
-      const attack = x - this.previousInput + this.attackCoefficient * this.previousAttack;
+      let signal = x;
+      if (this.padMode) for (let stage=0;stage<4;stage++) {
+        const filtered = signal - this.padInputs[stage] + this.padCoefficient * this.padOutputs[stage];
+        this.padInputs[stage] = signal; this.padOutputs[stage] = filtered; signal = filtered;
+      }
+      const highpass = signal - this.previousInput + this.hpCoefficient * this.previousHighpass;
+      const attack = signal - this.previousInput + this.attackCoefficient * this.previousAttack;
       this.previousAttack = attack;
       this.attackSum += attack * attack;
-      this.previousInput = x;
+      const hat1 = signal - this.previousInput + this.hatCoefficient * this.hatStage1;
+      const hat2 = hat1 - this.previousHatInput + this.hatCoefficient * this.hatStage2;
+      this.hatStage1 = hat1; this.previousHatInput = hat1; this.hatStage2 = hat2;
+      this.hatSum += hat2 * hat2;
+      this.previousInput = signal;
       this.previousHighpass = highpass;
       this.sum += highpass * highpass;
       this.framePeak = Math.max(this.framePeak, amplitude);
@@ -80,6 +105,7 @@ export class OnsetDetector {
   }
   finishFrame() {
     const rms = Math.sqrt(this.sum / this.hop);
+    const hatRms = Math.sqrt(this.hatSum / this.hop);
     const attackRms = Math.sqrt(this.attackSum / this.hop);
     const frameStart = this.position - this.hop + 1;
     const threshold = Math.max(this.floor, this.noise * this.noiseRatio);
@@ -88,14 +114,22 @@ export class OnsetDetector {
     const seconds = this.hop / this.sampleRate;
     if (this.envelopeHold > 0) this.envelopeHold -= this.hop;
     else this.attackEnvelope *= Math.exp(-seconds / .22);
-    this.attackBandEnvelope *= Math.exp(-seconds / .06);
+    this.attackBandEnvelope *= Math.exp(-seconds / .1);
     this.quietFrames = rms < this.attackEnvelope * .04 ? this.quietFrames + 1 : 0;
     if (this.quietFrames * seconds >= .025) { this.attackEnvelope = 0; this.attackBandEnvelope = 0; }
     const bodyAttack = rms > this.attackEnvelope * 1.2 && rms > threshold && rms > this.baseline * this.riseRatio &&
       rms > this.previousRms * 1.15;
     // A fresh beater/snare attack can emerge while a low body is still ringing.
     const brightAttack = attackRms > this.attackEnvelope * .2 && attackRms > threshold && attackRms > this.attackBandEnvelope * 1.4 && attackRms > this.previousAttackRms * 1.5;
-    const onset = (bodyAttack || brightAttack) && frameStart - this.lastOnset >= this.refractory;
+    // A quiet hat must not compete with the bass drum's broadband envelope.
+    // Two high-pass stages limit low-frequency leakage into this independent gate.
+    this.hatEnvelope *= Math.exp(-seconds / .065);
+    const hatAttack = hatRms > Math.max(this.floor * .3, this.noise) && hatRms > this.hatEnvelope * 1.6 && hatRms > this.previousHatRms * 1.8;
+    // A missing quantum can create a high-frequency edge in a continuing
+    // bass wave. During the first two frames, require a new body attack too.
+    const spectralAttack = this.gapWarmup <= 0 && (brightAttack || hatAttack);
+    this.gapWarmup = Math.max(0, this.gapWarmup - 1);
+    const onset = (bodyAttack || spectralAttack) && frameStart - this.lastOnset >= this.refractory;
     if (onset) {
       this.lastOnset = frameStart;
       this.pending = {
@@ -114,6 +148,8 @@ export class OnsetDetector {
     if (rms < Math.max(this.floor, this.noise * 2)) {
       this.noise += (rms - this.noise) * (1 - Math.exp(-seconds / 0.8));
     }
+    this.hatEnvelope = Math.max(this.hatEnvelope, hatRms);
+    this.previousHatRms = hatRms; this.hatSum = 0;
     this.attackBandEnvelope = Math.max(this.attackBandEnvelope, attackRms);
     this.previousAttackRms = attackRms;
     this.attackSum = 0;

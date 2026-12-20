@@ -1,5 +1,5 @@
-import { density } from '../model/timing.js?v=0.3.0';
-const COLORS = { hat: '#9bdda3', snare: '#edc078', kick: '#86bbef' };
+import { density } from '../model/timing.js?v=0.4.0';
+const COLORS = { hat: '#9bdda3', snare: '#edc078', kick: '#86bbef', pad: '#c1ef9a', unknown: '#b8bec3' };
 export class TimingView {
   constructor(canvases) {
     this.lanes = Object.entries(canvases).map(([id, canvas]) => ({ id, canvas, ctx: canvas.getContext('2d') }));
@@ -30,7 +30,7 @@ export class TimingView {
         ctx.beginPath(); ctx.moveTo(center, 0); ctx.lineTo(center, h); ctx.stroke();
         const measured = hits.filter(e => Number.isFinite(e.deviation));
         if (measured.length >= 4) {
-          const curve = density(measured.map(e => e.deviation), range);
+          const curve = density(measured.filter(e => e.timingReliable !== false).map(e => e.deviation), range);
           const maximum = Math.max(...curve, .0001);
           ctx.beginPath(); ctx.moveTo(left, base);
           curve.forEach((v, i) => ctx.lineTo(left + i / (curve.length - 1) * (right - left), base - v / maximum * (h - 30)));
@@ -42,7 +42,8 @@ export class TimingView {
           ctx.globalAlpha = newest ? 1 : .3 + .4 * (i + 1) / measured.length;
           ctx.fillStyle = COLORS[id];
           const y = base - 4 - (i % 4) * 7;
-          ctx.beginPath(); ctx.arc(x(hit.deviation), y, newest ? 5 : 3, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x(hit.deviation), y, newest ? 5 : 3, 0, Math.PI * 2);
+          if (hit.timingReliable === false) { ctx.strokeStyle = COLORS[id]; ctx.lineWidth = 1.5; ctx.stroke(); } else ctx.fill();
           if (newest) { ctx.strokeStyle = '#f3f6ed'; ctx.lineWidth = 1.5; ctx.stroke(); }
           if (Math.abs(hit.deviation) > range) { ctx.fillRect(x(hit.deviation) - 1, base - 40, 2, 12); }
         });

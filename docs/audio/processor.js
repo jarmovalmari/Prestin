@@ -1,20 +1,28 @@
-import { OnsetDetector } from '../dsp/onset-detector.js?v=0.3.0';
-import { FeatureWindows } from '../dsp/features.js?v=0.3.0';
+import { OnsetDetector } from '../dsp/onset-detector.js?v=0.4.0';
+import { FeatureWindows } from '../dsp/features.js?v=0.4.0';
 
 class PrestinProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
-    this.detector = new OnsetDetector(sampleRate, options.processorOptions?.sensitivity ?? 55);
-    this.features = new FeatureWindows(sampleRate);
+    this.detector = new OnsetDetector(sampleRate, options.processorOptions?.sensitivity ?? 55, { padMode:options.processorOptions?.mode === 'pad' });
+    this.features = new FeatureWindows(sampleRate, options.processorOptions?.mode === 'pad');
     this.originFrame = null;
     this.nextMeter = 0;
     this.hadInput = false;
     this.pendingGap = false;
     this.lastEndFrame = null;
     this.lastRenderFrame = null;
-    this.emitHit = hit => this.features.add({ ...hit, sampleIndex: this.originFrame + hit.sampleIndex,
-      time: this.originFrame / sampleRate + hit.time });
-    this.deliverHit = hit => this.port.postMessage({ type: 'hit', ...hit });
+    this.emitHit = hit => {
+      const accepted = this.features.add({ ...hit, sampleIndex: this.originFrame + hit.sampleIndex,
+        time: this.originFrame / sampleRate + hit.time });
+      if (!accepted) { this.detector.releaseSpeakerClick(); this.port.postMessage({type:'filtered-click'}); }
+    };
+    this.deliverHit = hit => {
+      // A decay-only window adds no new band energy. Do not label its tail as
+      // another bass hit. Saturated windows remain visible as uncertain hits.
+      if (!hit.clipped && hit.attackBands?.length === 0) return;
+      this.port.postMessage({ type: 'hit', ...hit });
+    };
     this.port.onmessage = ({ data }) => {
       if (data.type === 'sensitivity') this.detector.setSensitivity(data.value);
     };
@@ -26,7 +34,7 @@ class PrestinProcessor extends AudioWorkletProcessor {
       // Empty startup/input quanta are allowed. Never treat them as a fatal error.
       if (this.hadInput) this.pendingGap = true;
       this.originFrame = null;
-      this.detector.reset();
+      this.detector.reset(this.hadInput);
       this.features.reset();
       return true;
     }
@@ -35,7 +43,7 @@ class PrestinProcessor extends AudioWorkletProcessor {
       // Do not count it twice or invent a new timestamp for it. Drop partial hits.
       this.pendingGap = this.hadInput;
       this.originFrame = null;
-      this.detector.reset(); this.features.reset();
+      this.detector.reset(this.hadInput); this.features.reset();
       return true;
     }
     this.lastRenderFrame = currentFrame;
@@ -45,7 +53,8 @@ class PrestinProcessor extends AudioWorkletProcessor {
       this.originFrame = null;
     }
     if (this.originFrame === null) {
-      this.detector.reset();
+      const gap = this.lastEndFrame === null ? Infinity : currentFrame - this.lastEndFrame;
+      this.detector.reset(this.hadInput && gap >= 0 && gap <= sampleRate * .1);
       this.features.reset();
       this.originFrame = currentFrame;
       this.nextMeter = currentFrame;

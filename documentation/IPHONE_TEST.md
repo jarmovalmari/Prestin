@@ -9,6 +9,14 @@
 - Confirm which microphone Safari uses when headphones are connected. Keep that route for practice. A loopback value includes acoustic travel and click-detection bias; compare bass, snare, and hat placement rather than assuming physical accuracy from the number.
 - Start/stop repeatedly; brief startup gaps should recover. If interrupted during latency measurement, retry that measurement instead of accepting an uncertain number.
 
+## v0.4 priority checks
+
+- Kit: recalibrate, then play kick alone, hat alone, and a normal beat. Watch for bass tail duplicates and hats mislabeled as bass. Unclassified hits should appear instead of disappearing.
+- Loud snare: clipped hits must remain visible as hollow dots without stopping the session. They should not contribute a precise timing grade. If useful, move the phone farther away; a web gain slider cannot repair already-clipped input.
+- Pad: choose Practice pad. Hear the click from the phone speaker without headphones. Leave the pad silent for ten seconds; the click alone should not increase the hit count. Then strike exactly on, slightly before, and slightly after the click; compare counts.
+- Try moderate and lower speaker volumes. Record room, pad, phone placement, and whether Safari reports echo cancellation on. Very soft pad strokes next to a loud click may still be missed.
+- Check that pad latency edits do not change the stored kit/headphone correction and that stop releases the microphone in either mode.
+
 This checklist is intentionally manual: there is no attached iPhone or acoustic kit in the development environment. Desktop mobile emulation cannot verify Safari's physical audio route or Spotify/Apple Music coexistence.
 
 ## Basic detection (about five minutes)

@@ -24,3 +24,8 @@ test('spread, center-band count and density reflect real observations; empty lan
   assert.equal(laneStats([],20),null); assert.ok(density([],120).every(v=>v===0));
   const d=density([-40,-40,40,40],120); assert.ok(d[20]>d[30] && d[40]>d[30]);
 });
+
+test('visible clipped and ambiguous hits never contribute precise timing statistics',()=>{
+  assert.equal(laneStats([{deviation:40,timingReliable:false}],20),null);
+  assert.equal(laneStats([{deviation:40,timingReliable:false},{deviation:0,timingReliable:true}],20).median,0);
+});

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — 2026-12-20
+
+- Added single-lane Practice pad mode with a speaker click, requested echo cancellation, spectral/tone rejection, and separate manual latency storage.
+- Added independent high-frequency hat detection and pre-hit band-energy comparison to distinguish fresh attacks from bass tails.
+- Retained recognizable clipped hits as hollow observations, kept unknown hits visible, and added conservative tentative two-template overlap labels. Uncertain hits do not contribute precise timing statistics.
+- Expanded synthetic masking, mixed-source, clipping, speaker-click, nearby pad-strike, and browser lifecycle checks. Real-kit/physical-speaker accuracy remains unverified.
+
 ## 0.3.0 — 2026-12-20
 
 - Added decay-aware bass retrigger suppression and a separate high-frequency attack path for fresh strikes over a ringing body. Onset sample timestamps remain separate from peak collection.

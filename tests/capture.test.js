@@ -50,3 +50,10 @@ test('initially muted tracks can warm up and transient mute is recoverable',asyn
     source.track.onmute();source.track.onunmute();assert.deepEqual(messages.map(m=>m.type),['input-muted','input-resumed']);assert.equal(interruptions.length,0);await capture.stop();
   }finally{mock.restore();}
 });
+
+test('pad mode requests echo cancellation without enabling gain control',async()=>{
+  const source=stream();let constraints;const mock=install(async value=>{constraints=value;return source;});
+  try {const capture=new AudioCapture(()=>{},()=>{});await capture.start(55,'pad');
+    assert.deepEqual(constraints.audio.echoCancellation,{ideal:true});assert.deepEqual(constraints.audio.autoGainControl,{ideal:false});await capture.stop();
+  }finally{mock.restore();}
+});

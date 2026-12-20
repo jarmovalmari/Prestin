@@ -20,7 +20,7 @@ export class AudioCapture {
     this.node = null;
     this.source = null;
   }
-  async start(sensitivity) {
+  async start(sensitivity, mode = 'kit') {
     if (!globalThis.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       throw new Error('Microphone access needs HTTPS and a supported browser. Open the published Prestin link directly in Safari.');
     }
@@ -39,7 +39,7 @@ export class AudioCapture {
       const supported = navigator.mediaDevices.getSupportedConstraints();
       const audio = { channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 } };
       for (const name of ['echoCancellation', 'noiseSuppression', 'autoGainControl']) {
-        if (supported[name]) audio[name] = { ideal: false };
+        if (supported[name]) audio[name] = { ideal: name === 'echoCancellation' && mode === 'pad' };
       }
       stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
       if (cancelled()) throw new DOMException('Cancelled', 'AbortError');
@@ -47,14 +47,14 @@ export class AudioCapture {
       await resumed;
       if (cancelled()) throw new DOMException('Cancelled', 'AbortError');
       if (!context.audioWorklet) throw new Error('AudioWorklet is unavailable. Try opening the published page directly in Safari.');
-      await context.audioWorklet.addModule(new URL('./processor.js?v=0.3.0', import.meta.url));
+      await context.audioWorklet.addModule(new URL('./processor.js?v=0.4.0', import.meta.url));
       if (cancelled()) throw new DOMException('Cancelled', 'AbortError');
       if (context.state !== 'running') throw new Error('Audio was interrupted during startup. Tap Start listening to retry.');
       const track = stream.getAudioTracks()[0];
       if (!track || track.readyState !== 'live') throw new Error('The microphone is unavailable or muted. Check the audio route and try again.');
       this.node = new AudioWorkletNode(context, 'prestin-onsets', {
         numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
-        channelCount: 1, channelCountMode: 'explicit', processorOptions: { sensitivity },
+        channelCount: 1, channelCountMode: 'explicit', processorOptions: { sensitivity, mode },
       });
       this.node.port.onmessage = ({ data }) => { if (!cancelled()) this.onMessage(data); };
       this.node.onprocessorerror = () => { if (!cancelled()) this.onInterrupted('Audio processing stopped. Start a new session to retry.'); };

@@ -21,3 +21,6 @@ Read PRODUCT_VISION.md and README.md before implementation. The founder should t
 - Keep the main screen focused on instrument timing. Never center from playing or silently hide drift. Use explicit latency correction (71 ms preset, manual, or measured); report its source. Click loopback is not proof of physical drum-onset accuracy.
 - Regress empty startup quanta and short input gaps before shipping audio changes. Brief gaps must not terminate capture. Long gaps invalidate affected timing, and sustained missing input must remain visible.
 - Version the entire changed browser import graph (including worklets) and stylesheet URL on release to avoid stale cached scripts.
+
+- Keep clipped and unclassified detections visible; distinguish them from reliable timing statistics. Never claim software can restore microphone saturation.
+- Pad mode must test clicks alone and pad strikes on/near a speaker click. Do not blanket-mute the beat. Keep its echo-processing and manual latency separate from the kit/headphone route.

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractFeatures, FeatureWindows } from '../docs/dsp/features.js';
-import { INSTRUMENTS, classify, trainKit, validProfile } from '../docs/dsp/classifier.js';
+import { extractFeatures, FeatureWindows, novelBands } from '../docs/dsp/features.js';
+import { INSTRUMENTS, classifyHit, classify, trainKit, validProfile } from '../docs/dsp/classifier.js';
 import { drumSignal } from './browser/signal-fixtures.js';
 import { loadKit, saveKit } from '../docs/model/kit.js';
 const features=(id,seed=7,amplitude=.6,rate=48000)=>extractFeatures(drumSignal(id,rate,amplitude,seed).subarray(0,Math.round(rate*.032)),rate);
@@ -42,4 +42,36 @@ test('kit storage validates payloads and tolerates blocked storage',()=>{
   const {profile}=trainKit(samples());assert.equal(saveKit(profile,storage),true);assert.ok(validProfile(loadKit(storage)));
   value='{}';assert.equal(loadKit(storage),null);assert.equal(saveKit({},storage),false);
   assert.equal(loadKit({getItem(){throw Error();}}),null);
+});
+
+test('new hi-hat band energy is separated from a louder continuing bass tail',()=>{
+  const {profile}=trainKit(samples()),rate=48000;
+  const body=t0=>Float32Array.from({length:1536},(_,i)=>.65*Math.exp(-(t0+i/rate)/.5)*Math.cos(2*Math.PI*55*(t0+i/rate)));
+  const after=body(.125),before=body(.093),older=body(.061),hat=drumSignal('hat',rate,.045,41);
+  for(let i=0;i<after.length;i++)after[i]+=hat[i];
+  const bands=novelBands(after,before,older,rate);
+  assert.deepEqual(classifyHit(extractFeatures(after,rate),profile,false,bands).instruments,['hat']);
+  assert.deepEqual(novelBands(body(.125),before,older,rate),[]);
+});
+test('actual summed source fixtures can show tentative pairs instead of disappearing',()=>{
+  const {profile}=trainKit(samples());
+  for(const pair of [['kick','hat'],['snare','hat'],['kick','snare']]) {
+    const a=drumSignal(pair[0]),b=drumSignal(pair[1]);
+    const f=extractFeatures(a.map((x,i)=>x+b[i]).subarray(0,1536),48000);
+    const result=classifyHit(f,profile);
+    assert.deepEqual(result.instruments,pair);assert.equal(result.reason,'possible-overlap');
+  }
+  assert.deepEqual(classifyHit(new Array(8).fill(1),profile).instruments,['unknown']);
+});
+test('clipping flags do not erase a recognizable event or manufacture a mixed label',()=>{
+  const {profile}=trainKit(samples());
+  assert.deepEqual(classifyHit(features('snare'),profile,true).instruments,['snare']);
+  assert.deepEqual(classifyHit(new Array(8).fill(1),profile,true).instruments,['unknown']);
+});
+
+test('actual hard-clipped calibration fixtures remain separable and identify a held-out snare',()=>{
+  const f=(id,gain,seed)=>extractFeatures(drumSignal(id,48000,gain,seed).map(x=>Math.max(-1,Math.min(1,x))).subarray(0,1536),48000);
+  const examples=Object.fromEntries(INSTRUMENTS.map(id=>[id,Array.from({length:6},(_,i)=>f(id,4+i*.2,13+i*19))]));
+  const result=trainKit(examples);assert.equal(result.ok,true);
+  assert.deepEqual(classifyHit(f('snare',5,303),result.profile,true).instruments,['snare']);
 });

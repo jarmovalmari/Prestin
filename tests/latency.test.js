@@ -33,3 +33,9 @@ test('latency defaults to the user preset and persists manual or measured values
   const blocked={getItem(){throw Error();},setItem(){throw Error();}};
   assert.equal(loadLatency(blocked).ms,71);assert.equal(saveLatency({ms:71},blocked),false);
 });
+
+test('speaker and headphone corrections persist independently',()=>{
+  const values=new Map(),storage={getItem:key=>values.get(key)??null,setItem:(key,v)=>values.set(key,v)};
+  saveLatency({ms:71,source:'manual'},storage,'kit');saveLatency({ms:34,source:'manual'},storage,'pad');
+  assert.equal(loadLatency(storage,'kit').ms,71);assert.equal(loadLatency(storage,'pad').ms,34);
+});

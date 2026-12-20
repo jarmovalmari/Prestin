@@ -1,6 +1,6 @@
 # PRESTIN — Product vision and development brief
 
-Founder brief supplied on 19 December 2026. This document preserves the product requirements; it does not claim that all requirements are implemented. The current delivery boundary is v0.3 in README.md.
+Founder brief supplied on 19 December 2026. This document preserves the product requirements; it does not claim that all requirements are implemented. The current delivery boundary is v0.4 in README.md.
 
 ## Your role
 
@@ -299,3 +299,7 @@ The practice view must make placement understandable while playing: hi-hat on to
 ## Founder refinement — bass attacks and latency, 20 December 2026
 
 Suppress repeated bass-drum detections from low-frequency oscillation and decay while retaining fresh attacks. Remove Set center entirely. Start latency correction at the founder's 71 ms wired-headphone iPhone value and allow direct manual adjustment. Offer measurement using app clicks played through headphones held next to the active microphone. Preserve the minimal instrument-lane view and distinguish a supplied preset from a measured route delay.
+
+## Founder refinement — full beats and practice pad, 20 December 2026
+
+Hi-hat and snare strikes must remain visible during a full beat, including loud/clipped snare strikes. Improve bass-tail double-trigger rejection without suppressing other instruments. Add a separate single-source practice-pad mode with an audible speaker metronome and no required headphones. Clipping is a signal limitation to manage honestly, not a reason to silently hide all loud strikes.

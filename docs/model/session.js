@@ -38,7 +38,7 @@ export class Session {
     this.sensitivityEnd = value;
   }
   summary(reason = 'Stopped by drummer') {
-    return { version: '0.2.0', date: this.date, duration: Math.max(0, this.lastAudioTime - this.startedAt),
+    return { version: '0.4.0', date: this.date, duration: Math.max(0, this.lastAudioTime - this.startedAt),
       detectedTransients: this.count, peak: this.peak, clippedSamples: this.clippedSamples,
       observedSamples: this.observedSamples, settings: this.settings,
       sensitivityStart: this.sensitivityStart, sensitivityEnd: this.sensitivityEnd,

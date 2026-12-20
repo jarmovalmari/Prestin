@@ -20,7 +20,7 @@ export class TimingReference {
   }
 }
 export function laneStats(events, tolerance) {
-  const values = events.filter(e => Number.isFinite(e.deviation)).map(e => e.deviation);
+  const values = events.filter(e => Number.isFinite(e.deviation) && e.timingReliable !== false).map(e => e.deviation);
   if (!values.length) return null;
   return { count: values.length, median: median(values), spread: quantile(values, .9) - quantile(values, .1),
     within: values.filter(v => Math.abs(v) <= tolerance).length };

@@ -1,16 +1,16 @@
-import { median, quantile } from './timing.js?v=0.3.0';
+import { median, quantile } from './timing.js?v=0.4.0';
 const KEY = 'prestin.latency.v1';
 export const DEFAULT_LATENCY = { ms: 71, source: 'preset' };
 export function validLatency(value) { return Number.isFinite(value) && value >= 0 && value <= 350; }
-export function loadLatency(storage) {
+export function loadLatency(storage, mode = 'kit') {
   try {
-    const value = JSON.parse((storage ?? globalThis.localStorage).getItem(KEY));
+    const value = JSON.parse((storage ?? globalThis.localStorage).getItem(mode === 'pad' ? KEY + '.pad' : KEY));
     if (value && validLatency(value.ms) && ['manual', 'measured'].includes(value.source)) return value;
   } catch { /* Storage is optional. */ }
   return { ...DEFAULT_LATENCY };
 }
-export function saveLatency(value, storage) {
-  try { (storage ?? globalThis.localStorage).setItem(KEY, JSON.stringify(value)); return true; } catch { return false; }
+export function saveLatency(value, storage, mode = 'kit') {
+  try { (storage ?? globalThis.localStorage).setItem(mode === 'pad' ? KEY + '.pad' : KEY, JSON.stringify(value)); return true; } catch { return false; }
 }
 // Unequal spacing avoids treating a regular drum pattern as a click response.
 // Pair by absolute audio time, never by modulo beat phase.

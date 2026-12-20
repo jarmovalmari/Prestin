@@ -1,5 +1,5 @@
-import { OnsetDetector } from '../dsp/onset-detector.js?v=0.2.0';
-import { FeatureWindows } from '../dsp/features.js?v=0.2.0';
+import { OnsetDetector } from '../dsp/onset-detector.js?v=0.3.0';
+import { FeatureWindows } from '../dsp/features.js?v=0.3.0';
 
 class PrestinProcessor extends AudioWorkletProcessor {
   constructor(options) {

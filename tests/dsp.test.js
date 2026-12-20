@@ -88,3 +88,32 @@ test('sensitivity clamps finite inputs and ignores invalid updates', () => {
   d.setSensitivity(NaN); assert.equal(d.sensitivity,100);
   assert.throws(()=>new OnsetDetector(0),RangeError);
 });
+
+for (const rate of [44100, 48000]) {
+  test(`low bass beating and deep waveform troughs do not retrigger at ${rate} Hz`, () => {
+    for (const frequency of [25, 30, 40, 50, 60]) for (const beat of [5, 9, 13]) {
+      const data = new Float32Array(rate * 3);
+      for (let i = Math.round(.2 * rate); i < data.length; i++) {
+        const t = (i - Math.round(.2 * rate)) / rate;
+        data[i] = .6 * Math.exp(-t / .4) * Math.cos(2 * Math.PI * frequency * t) * (.6 + .4 * Math.cos(2 * Math.PI * beat * t));
+      }
+      const { hits } = detect(data, rate);
+      assert.equal(hits.length, 1, `${frequency} Hz, ${beat} Hz beating: ${hits.map(h => h.time)}`);
+      assert.ok(Math.abs(hits[0].time - .2) < .005);
+    }
+  });
+  test(`real bass double strokes over ringing remain distinct at ${rate} Hz`, () => {
+    for (const spacing of [.08, .12, .2]) {
+      const strikes = [{time:.2,frequency:55,decay:.12,amplitude:.35}, {time:.2+spacing,frequency:55,decay:.12,amplitude:.5}];
+      const data = render(rate,1.5,strikes);
+      // A beater attack plus a resonant body, rather than two phase-cancelling sine waves.
+      const random = noise(31);
+      for (const strike of strikes) for (let i=0; i<rate*.025; i++) {
+        data[Math.round(strike.time*rate)+i] += .35 * random() * Math.exp(-i/rate/.004);
+      }
+      const { hits } = detect(data,rate);
+      assert.equal(hits.length,2, `${spacing}: ${hits.map(h => h.time)}`);
+      hits.forEach((h,i) => assert.ok(Math.abs(h.time-strikes[i].time)<.006));
+    }
+  });
+}

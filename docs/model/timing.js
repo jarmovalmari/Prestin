@@ -7,29 +7,16 @@ export function quantile(values, p) {
 }
 export function wrapPhase(value, period) { return ((value + period / 2) % period + period) % period - period / 2; }
 export class TimingReference {
-  constructor({ bpm = 120, subdivision = 2, epoch = 0 } = {}) {
+  constructor({ bpm = 120, subdivision = 2, epoch = 0, latencyMs = 71 } = {}) {
     if (!Number.isFinite(bpm) || bpm < 40 || bpm > 240 || ![1, 2, 3, 4].includes(subdivision) || !Number.isFinite(epoch)) throw new RangeError('Invalid timing reference');
+    if (!Number.isFinite(latencyMs) || latencyMs < 0 || latencyMs > 350) throw new RangeError('Invalid latency');
     this.bpm = bpm; this.subdivision = subdivision; this.epoch = epoch;
     this.step = 60 / bpm / subdivision;
-    this.offset = 0; this.aligned = false;
+    this.latencyMs = latencyMs;
   }
   deviation(time) {
-    if (!Number.isFinite(time) || time < this.epoch) return null;
-    return wrapPhase(time - this.epoch - this.offset, this.step) * 1000;
-  }
-  align(times) {
-    const phases = times.filter(t => t >= this.epoch && Number.isFinite(t)).slice(-32).map(t => wrapPhase(t - this.epoch, this.step));
-    if (phases.length < 8) return false;
-    // Circular medoid handles groups straddling a subdivision boundary.
-    const center = phases.reduce((best, candidate) => {
-      const cost = phases.reduce((s, p) => s + Math.abs(wrapPhase(p - candidate, this.step)), 0);
-      return cost < best.cost ? { value: candidate, cost } : best;
-    }, { value: 0, cost: Infinity }).value;
-    const residuals = phases.map(p => wrapPhase(p - center, this.step));
-    if (quantile(residuals, .9) - quantile(residuals, .1) > .06) return false;
-    this.offset = wrapPhase(center + median(residuals), this.step);
-    this.aligned = true;
-    return true;
+    if (!Number.isFinite(time) || time - this.latencyMs / 1000 < this.epoch - this.step / 2) return null;
+    return wrapPhase(time - this.epoch - this.latencyMs / 1000, this.step) * 1000;
   }
 }
 export function laneStats(events, tolerance) {

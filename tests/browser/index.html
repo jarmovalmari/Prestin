@@ -37,6 +37,7 @@ document.getElementById('timing-run').onclick=async()=>{
  const button=document.getElementById('timing-run');button.disabled=true;run.disabled=true;
  const win=frame.contentWindow,doc=frame.contentDocument,$=id=>doc.getElementById(id);
  try{
+  $('latency-ms').value='71';$('latency-ms').dispatchEvent(new Event('change'));
   win.fixture.mode='synthetic';win.fixture.kind='kick';
   $('calibrate-kit').click();
   await wait(()=>$('status-text').textContent==='Listening');
@@ -51,22 +52,45 @@ document.getElementById('timing-run').onclick=async()=>{
   check(win.localStorage.getItem('prestin.kit.v1')!==null,'Kit fingerprints saved without raw audio');
   win.fixture.kind='snare';$('click-enabled').checked=true;$('click-enabled').dispatchEvent(new Event('change'));
   $('start-stop').click();await wait(()=>$('status-text').textContent==='Listening');
-  await wait(()=>!$('align-center').disabled);
-  check($('snare-stats').textContent.includes('spread'),'Real classified hits populate the snare distribution');
-  check($('reference-label').textContent==='Timing unaligned','No absolute placement claim before setting a center');
-  $('align-center').click();
-  await wait(()=>$('reference-label').textContent==='Personal center');
-  check($('snare-stats').textContent.includes('Centered'),'Steady hits group around the chosen center');
-  win.fixture.shift(.045);
-  await wait(()=>$('snare-stats').textContent.includes('behind'));
-  check(true,'A 45 ms synthetic input delay moves the observed distribution behind center');
+  await wait(()=>$('snare-stats').textContent.includes('spread'));
+  check(true,'Real classified hits populate the snare distribution');
+  check(!doc.getElementById('align-center'),'Personal-center control is removed');
+  check($('latency-ms').value==='71','Latency accepts 71 ms');
+  $('latency-ms').value='21';$('latency-ms').dispatchEvent(new Event('change'));
+  await wait(()=>$('reference-label').textContent==='21 ms · manual');
+  check(JSON.parse(win.localStorage.getItem('prestin.latency.v1')).ms===21,'Manual latency applies during playback and persists');
   const count=Number($('hit-count').textContent);win.fixture.emitGap();
   check($('status-text').textContent==='Listening','Injected recoverable input gap does not stop capture');
   await wait(()=>Number($('hit-count').textContent)>count+1);
-  check($('reference-label').textContent==='Personal center','Short gaps preserve the center while subsequent hits continue');
+  check($('reference-label').textContent==='21 ms · manual','Short gaps preserve explicit latency while subsequent hits continue');
   $('start-stop').click();await wait(()=>$('status-text').textContent==='Stopped');
   check(win.fixture.tracks.every(t=>t.readyState==='ended'),'Calibrating and playing both release input on stop');
-  log('DONE — instrument calibration, centered timing, delayed-hit response and gap recovery passed. Synthetic input only.');
+  win.fixture.mode='loopback';$('measure-latency').click();
+  for(let attempt=0;attempt<3;attempt++) {
+    $('begin-latency').click();
+    await wait(()=>$('status-text').textContent==='Listening');
+    await wait(()=>$('status-text').textContent==='Stopped');
+    if(!$('latency-progress').textContent.includes('interrupted'))break;
+    log('INFO Real input gap rejected the measurement; retrying');
+  }
+  check($('latency-progress').textContent.includes('applied'),'Scheduled clicks return through a real 71 ms Web Audio delay and calibrate: '+$('latency-progress').textContent);
+  check(Math.abs(Number($('latency-ms').value)-71)<=3,'Measured audio loopback delay agrees within one analysis frame');
+  check(win.fixture.tracks.every(t=>t.readyState==='ended'),'Latency measurement releases input on completion');
+  win.fixture.mode='loopback';$('begin-latency').click();
+  await wait(()=>$('status-text').textContent==='Listening');$('cancel-latency').click();
+  await wait(()=>$('status-text').textContent==='Stopped');
+  check(win.fixture.tracks.every(t=>t.readyState==='ended'),'Cancel stops measurement and releases input');
+  $('measure-latency').click();$('begin-latency').click();
+  await wait(()=>$('status-text').textContent==='Listening');
+  await wait(()=>win.fixture.analysisContext.currentTime>1.4);win.fixture.emitGap();
+  await wait(()=>$('status-text').textContent==='Stopped');
+  check($('latency-progress').textContent.includes('interrupted'),'Input gaps during click measurement reject the run');
+  check(Number($('latency-ms').value)===71,'Interrupted measurement preserves prior correction');
+  win.fixture.mode='synthetic';win.fixture.kind='snare';$('begin-latency').click();
+  await wait(()=>$('status-text').textContent==='Listening');
+  await wait(()=>$('status-text').textContent==='Stopped');
+  check(!$('latency-progress').textContent.includes('applied') && Number($('latency-ms').value)===71,'Unrelated regular strikes fail calibration without replacing latency');
+  log('DONE — kit calibration, manual timing, gap recovery and measured latency passed. Synthetic input only.');
  }catch(error){log('FAIL '+error.message);log('Observed gaps: '+JSON.stringify(win.fixture.gaps.slice(-6)));if($('status-text').textContent==='Listening')$('start-stop').click();}
 };
 </script></body></html>

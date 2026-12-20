@@ -58,3 +58,7 @@ input[type=number] { width:68px; font-variant-numeric:tabular-nums; }select { ma
  .lane canvas { height:92px; }.lane-header { padding-left:8px; padding-right:8px; }.lane-header>span { font-size:.75rem; }.lane { padding-top:11px; }
  .topbar { padding-bottom:16px; }.reference-status { font-size:.75rem; }.kit-controls { margin-bottom:4px; }.axis { font-size:.6875rem; }
 }
+
+.latency-control { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.latency-control input { width: 65px; }
+.reference-status { flex-wrap: wrap; gap: 8px; }

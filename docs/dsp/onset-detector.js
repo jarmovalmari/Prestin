@@ -10,6 +10,7 @@ export class OnsetDetector {
     this.refractory = Math.round(sampleRate * 0.055);
     this.peakWindow = Math.round(sampleRate * 0.012);
     this.hpCoefficient = Math.exp(-2 * Math.PI * 30 / sampleRate);
+    this.attackCoefficient = Math.exp(-2 * Math.PI * 700 / sampleRate);
     this.reset();
     this.setSensitivity(sensitivity);
   }
@@ -17,11 +18,18 @@ export class OnsetDetector {
     this.position = 0;
     this.previousInput = 0;
     this.previousHighpass = 0;
+    this.previousAttack = 0;
+    this.attackBandEnvelope = 0;
+    this.previousAttackRms = 0;
     this.sum = 0;
+    this.attackSum = 0;
     this.framePeak = 0;
     this.frameClipped = false;
     this.frameCount = 0;
     this.previousRms = 0;
+    this.attackEnvelope = 0;
+    this.envelopeHold = 0;
+    this.quietFrames = 0;
     this.baseline = 0;
     this.noise = 0.0004;
     this.lastOnset = -Infinity;
@@ -45,6 +53,9 @@ export class OnsetDetector {
       const amplitude = Math.abs(x);
       const clipped = amplitude >= 0.985;
       const highpass = x - this.previousInput + this.hpCoefficient * this.previousHighpass;
+      const attack = x - this.previousInput + this.attackCoefficient * this.previousAttack;
+      this.previousAttack = attack;
+      this.attackSum += attack * attack;
       this.previousInput = x;
       this.previousHighpass = highpass;
       this.sum += highpass * highpass;
@@ -69,10 +80,22 @@ export class OnsetDetector {
   }
   finishFrame() {
     const rms = Math.sqrt(this.sum / this.hop);
+    const attackRms = Math.sqrt(this.attackSum / this.hop);
     const frameStart = this.position - this.hop + 1;
     const threshold = Math.max(this.floor, this.noise * this.noiseRatio);
-    const onset = rms > threshold && rms > this.baseline * this.riseRatio &&
-      rms > this.previousRms * 1.15 && frameStart - this.lastOnset >= this.refractory;
+    // A slow-release peak envelope bridges low-frequency half cycles. A new
+    // strike must rise above the existing decay, not merely above a trough.
+    const seconds = this.hop / this.sampleRate;
+    if (this.envelopeHold > 0) this.envelopeHold -= this.hop;
+    else this.attackEnvelope *= Math.exp(-seconds / .22);
+    this.attackBandEnvelope *= Math.exp(-seconds / .06);
+    this.quietFrames = rms < this.attackEnvelope * .04 ? this.quietFrames + 1 : 0;
+    if (this.quietFrames * seconds >= .025) { this.attackEnvelope = 0; this.attackBandEnvelope = 0; }
+    const bodyAttack = rms > this.attackEnvelope * 1.2 && rms > threshold && rms > this.baseline * this.riseRatio &&
+      rms > this.previousRms * 1.15;
+    // A fresh beater/snare attack can emerge while a low body is still ringing.
+    const brightAttack = attackRms > this.attackEnvelope * .2 && attackRms > threshold && attackRms > this.attackBandEnvelope * 1.4 && attackRms > this.previousAttackRms * 1.5;
+    const onset = (bodyAttack || brightAttack) && frameStart - this.lastOnset >= this.refractory;
     if (onset) {
       this.lastOnset = frameStart;
       this.pending = {
@@ -82,12 +105,18 @@ export class OnsetDetector {
         clipped: this.frameClipped,
       };
     }
-    const seconds = this.hop / this.sampleRate;
+    if (rms > this.attackEnvelope) {
+      this.attackEnvelope = rms;
+      this.envelopeHold = Math.round(this.sampleRate * .035);
+    }
     this.baseline += (rms - this.baseline) * (1 - Math.exp(-seconds / 0.035));
     // Follow quiet background slowly; never teach a large transient as the noise floor.
     if (rms < Math.max(this.floor, this.noise * 2)) {
       this.noise += (rms - this.noise) * (1 - Math.exp(-seconds / 0.8));
     }
+    this.attackBandEnvelope = Math.max(this.attackBandEnvelope, attackRms);
+    this.previousAttackRms = attackRms;
+    this.attackSum = 0;
     this.previousRms = rms;
     this.sum = 0;
     this.framePeak = 0;

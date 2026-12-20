@@ -3,7 +3,16 @@ const signalFixtures = import('./signal-fixtures.js');
 window.fixture = {mode:'synthetic',kind:'snare',tracks:[],contexts:[],constraints:[],worklets:[],gaps:[]};
 const ProductionNode = window.AudioWorkletNode;
 window.AudioWorkletNode = class extends ProductionNode {
-  constructor(context, ...args) { super(context, ...args); window.fixture.worklets.push(this); window.fixture.analysisContext = context; this.port.addEventListener('message',event=>{if(event.data.type==='discontinuity')window.fixture.gaps.push(event.data);}); }
+  constructor(context, ...args) { super(context, ...args); window.fixture.worklets.push(this); window.fixture.analysisContext = context;
+    if (window.fixture.mode === 'loopback') {
+      const loopback = context.createDelay(1); loopback.delayTime.value = .071; loopback.connect(this);
+      const originalOscillator = context.createOscillator.bind(context);
+      context.createOscillator = () => {
+        const oscillator = originalOscillator(), connect = oscillator.connect.bind(oscillator);
+        oscillator.connect = gain => { gain.connect(loopback); return connect(gain); };
+        return oscillator;
+      };
+    } this.port.addEventListener('message',event=>{if(event.data.type==='discontinuity')window.fixture.gaps.push(event.data);}); }
 };
 window.fixture.emitGap = () => {
   const fixture = window.fixture;
@@ -22,7 +31,7 @@ navigator.mediaDevices.getUserMedia = async constraints => {
     fixture.kind = kind;
     if (source) { source.stop(); source.disconnect(); }
     const buffer = context.createBuffer(1, context.sampleRate * 6, context.sampleRate), samples = buffer.getChannelData(0);
-    for (let hit = 0; hit < 10; hit++) {
+    for (let hit = 0; hit < (fixture.mode === 'loopback' ? 0 : 10); hit++) {
       const start = Math.round((.25 + .5 * hit) * context.sampleRate);
       samples.set(drumSignal(kind,context.sampleRate,.3+.03*hit,13+hit*19),start);
     }

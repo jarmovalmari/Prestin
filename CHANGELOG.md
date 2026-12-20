@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — 2026-12-20
+
+- Added decay-aware bass retrigger suppression and a separate high-frequency attack path for fresh strikes over a ringing body. Onset sample timestamps remain separate from peak collection.
+- Removed personal-center fitting; explicit persisted latency starts at 71 ms and is manually adjustable during playing.
+- Added an eight-click headphone-to-microphone latency test with stable-response validation, cancellation, and failure preservation.
+- Exported latency value/source, refreshed browser cache versions, and expanded synthetic DSP, latency, and browser loopback checks. Physical iPhone/kit validation remains required.
+
 ## 0.2.0 — 2026-12-19
 
 - Recover from empty startup blocks and brief audio gaps instead of ending every affected session. Preserve timing across short forward gaps; invalidate it for longer gaps and clock resets.

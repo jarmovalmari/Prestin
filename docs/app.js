@@ -1,12 +1,13 @@
-import { AudioCapture, microphoneError } from './audio/capture.js?v=0.2.0';
-import { Metronome } from './audio/metronome.js?v=0.2.0';
-import { amplitudeToDb, relativeIntensity } from './dsp/onset-detector.js?v=0.2.0';
-import { classify, trainKit, INSTRUMENTS } from './dsp/classifier.js?v=0.2.0';
-import { TimingReference, laneStats } from './model/timing.js?v=0.2.0';
-import { loadKit, saveKit } from './model/kit.js?v=0.2.0';
-import { Session, formatDuration } from './model/session.js?v=0.2.0';
-import { readSensitivity, saveSensitivity, readHistory, saveSummary, clearHistory } from './model/storage.js?v=0.2.0';
-import { TimingView } from './ui/timing-view.js?v=0.2.0';
+import { LatencyMeasurement, loadLatency, saveLatency, validLatency } from './model/latency.js?v=0.3.0';
+import { AudioCapture, microphoneError } from './audio/capture.js?v=0.3.0';
+import { Metronome } from './audio/metronome.js?v=0.3.0';
+import { amplitudeToDb, relativeIntensity } from './dsp/onset-detector.js?v=0.3.0';
+import { classify, trainKit, INSTRUMENTS } from './dsp/classifier.js?v=0.3.0';
+import { TimingReference, laneStats } from './model/timing.js?v=0.3.0';
+import { loadKit, saveKit } from './model/kit.js?v=0.3.0';
+import { Session, formatDuration } from './model/session.js?v=0.3.0';
+import { readSensitivity, saveSensitivity, readHistory, saveSummary, clearHistory } from './model/storage.js?v=0.3.0';
+import { TimingView } from './ui/timing-view.js?v=0.3.0';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
@@ -17,6 +18,8 @@ let level = 0, clipUntil = 0, lastHeartbeat = 0, renderAt = 0, recoveryUntil = 0
 let wakeLock = null, actionGeneration = 0, recent = [], unknownCount = 0;
 let reference = null, metronome = null, kit = loadKit(), calibration = null, listenMode = 'play';
 let sensitivity = readSensitivity();
+let latency = loadLatency(), latencyMeasurement = null;
+$('latency-ms').value = latency.ms;
 const capture = new AudioCapture(onAudio, message => { void stop(message); });
 $('sensitivity').value = sensitivity; $('sensitivity-value').value = sensitivity;
 function showMessage(message) { text('message', message); $('message').hidden = !message; }
@@ -28,7 +31,9 @@ function setState(next) {
   $('start-stop').classList.toggle('active', state === 'listening');
   $('start-stop').querySelector('.button-icon').textContent = state === 'listening' ? '■' : '●';
   $('calibrate-kit').disabled = ['starting', 'listening', 'stopping'].includes(state);
-  for (const id of ['click-enabled', 'bpm', 'subdivision', 'label-mode']) $(id).disabled = !!calibration;
+  for (const id of ['click-enabled', 'bpm', 'subdivision', 'label-mode', 'latency-ms']) $(id).disabled = !!calibration || listenMode === 'latency' && ['starting', 'listening', 'stopping'].includes(state);
+  $('measure-latency').disabled = ['starting', 'listening', 'stopping'].includes(state);
+  $('begin-latency').disabled = ['starting', 'listening', 'stopping'].includes(state);
 }
 function updateKitStatus() {
   text('kit-status', $('label-mode').value !== 'auto' ? 'Manual labels · single instrument' : kit ? 'Kit calibrated · experimental' : 'Kit not calibrated');
@@ -44,19 +49,20 @@ async function requestWakeLock(generation) {
 function recover(message) { text('recovery-status', message); recoveryUntil = performance.now() + 4000; }
 function prepareReference() {
   metronome?.stop(); reference = null; recent = [];
-  if (state !== 'listening' || calibration || !$('click-enabled').checked) return;
+  if (state !== 'listening' || calibration || listenMode === 'latency' || !$('click-enabled').checked) return;
   const bpm = Number($('bpm').value), subdivision = Number($('subdivision').value);
   if (!Number.isFinite(bpm) || bpm < 40 || bpm > 240) { showMessage('Choose a BPM from 40 to 240.'); return; }
-  reference = new TimingReference({ bpm, subdivision, epoch: capture.time + .25 });
+  reference = new TimingReference({ bpm, subdivision, epoch: capture.time + .25, latencyMs: latency.ms });
   metronome = new Metronome(capture.context, () => {
     if (state !== 'listening') return;
     session.metronomeGaps = (session.metronomeGaps ?? 0) + 1;
-    prepareReference(); recover('Click recovered · set center again');
+    prepareReference(); recover('Click recovered');
   });
   metronome.start(reference);
 }
 async function start(mode = 'play') {
   const generation = ++actionGeneration; listenMode = mode;
+  if (mode !== 'latency') $('latency-calibration').hidden = true;
   showMessage(''); setState('starting');
   try {
     const settings = await capture.start(sensitivity);
@@ -65,7 +71,14 @@ async function start(mode = 'play') {
     frozenAudioTime = settings.startedAt; level = 0; clipUntil = 0; unknownCount = 0; recent = [];
     text('hit-count', '0'); text('intensity', '—'); $('summary').hidden = true;
     renderDiagnostics(settings); lastHeartbeat = performance.now();
-    setState('listening'); prepareReference(); void requestWakeLock(generation);
+    setState('listening'); prepareReference();
+    if (mode === 'latency') {
+      latencyMeasurement = new LatencyMeasurement(capture.time + 1);
+      metronome = new Metronome(capture.context);
+      for (const time of latencyMeasurement.times) metronome.schedule(time, true);
+      text('latency-progress', 'Listening for 8 clicks…');
+    }
+    void requestWakeLock(generation);
   } catch (error) {
     if (generation !== actionGeneration) return;
     calibration = null; $('calibration').hidden = true;
@@ -75,7 +88,7 @@ async function start(mode = 'play') {
 async function stop(reason = '') {
   if (state !== 'starting' && state !== 'listening') return;
   const wasListening = state === 'listening';
-  actionGeneration++; setState('stopping'); metronome?.stop(); metronome = null;
+  actionGeneration++; latencyMeasurement = null; setState('stopping'); metronome?.stop(); metronome = null;
   if (wasListening && session && listenMode === 'play') {
     lastSummary = session.summary(reason || 'Stopped by drummer');
     frozenAudioTime = session.lastAudioTime;
@@ -83,7 +96,7 @@ async function stop(reason = '') {
     lastSummary.labelMode = $('label-mode').value;
     lastSummary.metronomeGaps = session.metronomeGaps ?? 0;
     lastSummary.timing = reference ? { bpm: reference.bpm, subdivision: reference.subdivision,
-      personalCenter: reference.aligned, offsetSeconds: reference.offset, hardwareLatencyCalibrated: false,
+      latencyMs: latency.ms, latencySource: latency.source,
       toleranceMs: Number($('tolerance').value), window: 'Last 32 hits per lane, up to 30 seconds; current reference only',
       lanes: Object.fromEntries(INSTRUMENTS.map(id => [id, laneStats(laneEvents(id), Number($('tolerance').value))])) } : null;
     const saved = saveSummary(lastSummary);
@@ -103,6 +116,7 @@ function onAudio(data) {
   if (state !== 'listening' || !session) return;
   if (data.type === 'hit') {
     text('intensity', String(Math.round(relativeIntensity(data.peak))));
+    if (latencyMeasurement) { latencyMeasurement.add(data); return; }
     if (calibration) { collectCalibration(data); return; }
     const mode = $('label-mode').value;
     const result = mode === 'auto' ? classify(data.features, kit, data.clipped) : { instrument: mode, reason:'manual' };
@@ -117,6 +131,10 @@ function onAudio(data) {
     if (data.clippedSamples) clipUntil = performance.now() + 2500;
   } else if (data.type === 'discontinuity') {
     session.recoveredGaps++;
+    if (latencyMeasurement) {
+      if (data.clockReset || !Number.isFinite(data.time) || data.time >= latencyMeasurement.times[0] - .1) { text('latency-progress', 'Input interrupted. Retry the measurement.'); void stop(); }
+      return;
+    }
     // Individual complete hits still share the same audio clock across a short gap.
     // Only the worklet's in-progress hit is discarded; avoid erasing a valid pocket.
     if (data.clockReset || !Number.isFinite(data.gapFrames) || data.gapFrames > session.settings.sampleRate * .1) {
@@ -124,10 +142,11 @@ function onAudio(data) {
       if (calibration) {
         calibration.examples[INSTRUMENTS[calibration.index]] = []; calibration.lastTime = -Infinity; updateCalibration();
       }
-      recover('Input recovered · set center again');
+      recover('Input recovered');
     } else recover('Input recovered');
   } else if (data.type === 'input-muted') {
-    recent = []; if (reference) { reference.aligned = false; reference.offset = 0; }
+    recent = [];
+    if (latencyMeasurement) { text('latency-progress', 'Input muted. Retry the measurement.'); void stop(); return; }
     recover('Waiting for input…');
   } else if (data.type === 'input-resumed') { recover('Input resumed'); }
 }
@@ -166,15 +185,31 @@ $('next-instrument').addEventListener('click', async () => {
 $('start-stop').addEventListener('click', () => {
   if (state === 'listening' || state === 'starting') void stop(); else if (state !== 'stopping') void start();
 });
-$('align-center').addEventListener('click', () => {
-  if (!reference || state !== 'listening') return;
-  const times = recent.filter(e => e.instrument !== 'unknown' && !e.clipped && e.deviation !== null).map(e => e.time);
-  if (!reference.align(times)) { showMessage('Play at least 8 steady, classified hits to set a center.'); return; }
-  for (const e of recent) e.deviation = e.clipped ? null : reference.deviation(e.time);
-  showMessage('');
+$('latency-ms').addEventListener('change', () => {
+  const ms = Number($('latency-ms').value);
+  if ($('latency-ms').value === '' || !validLatency(ms)) { $('latency-ms').value = latency.ms; showMessage('Latency must be between 0 and 350 ms.'); return; }
+  latency = { ms, source:'manual' };
+  const saved = saveLatency(latency);
+  // Recalculate the visible window against the same click epoch; never shift the click.
+  if (reference) { reference.latencyMs = ms; for (const e of recent) e.deviation = e.clipped ? null : reference.deviation(e.time); }
+  showMessage(saved ? '' : 'Latency changed for this visit. Browser storage could not save it.');
 });
+$('measure-latency').addEventListener('click', () => {
+  $('latency-calibration').hidden = false; text('latency-progress', '');
+});
+$('begin-latency').addEventListener('click', () => { void start('latency'); });
+$('cancel-latency').addEventListener('click', () => { if (listenMode === 'latency') void stop(); $('latency-calibration').hidden = true; });
+async function finishLatency() {
+  const result = latencyMeasurement.result();
+  await stop();
+  if (!result.ok) { text('latency-progress', result.reason); return; }
+  latency = { ms:result.ms, source:'measured', matched:result.matched, spreadMs:result.spreadMs };
+  $('latency-ms').value = latency.ms;
+  const saved = saveLatency(latency);
+  text('latency-progress', `${latency.ms} ms applied · ${result.matched} clicks · spread ${result.spreadMs} ms${saved ? '' : ' · not saved'}`);
+}
 for (const id of ['click-enabled', 'bpm', 'subdivision']) $(id).addEventListener('change', () => { showMessage(''); prepareReference(); });
-$('label-mode').addEventListener('change', () => { recent = []; if (reference) { reference.aligned = false; reference.offset = 0; } updateKitStatus(); });
+$('label-mode').addEventListener('change', () => { recent = []; updateKitStatus(); });
 $('tolerance').addEventListener('change', () => { const n = Number($('tolerance').value); $('tolerance').value = Number.isFinite(n) ? Math.min(50, Math.max(5, n)) : 20; });
 $('sensitivity').addEventListener('input', event => {
   sensitivity = Number(event.target.value); $('sensitivity-value').value = sensitivity;
@@ -183,7 +218,7 @@ $('sensitivity').addEventListener('input', event => {
 function renderDiagnostics(settings) {
   const flag = v => v === null ? 'Not reported' : v ? 'On' : 'Off';
   const pairs = [['Processing sample rate', `${settings.sampleRate.toLocaleString()} Hz`], ['Automatic gain control', flag(settings.autoGainControl)],
-    ['Echo cancellation', flag(settings.echoCancellation)], ['Noise suppression', flag(settings.noiseSuppression)], ['Hardware timing latency', 'Uncalibrated']];
+    ['Echo cancellation', flag(settings.echoCancellation)], ['Noise suppression', flag(settings.noiseSuppression)]];
   $('diagnostics').replaceChildren();
   for (const [label, value] of pairs) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = label; dd.textContent = value; $('diagnostics').append(dt, dd); }
 }
@@ -210,21 +245,20 @@ function render(now) {
   if (now - renderAt < 1000 / 30 || document.hidden) return; renderAt = now;
   const listening = state === 'listening', audioTime = listening ? capture.time : frozenAudioTime;
   if (listening) trimRecent(audioTime);
+  if (listening && latencyMeasurement && audioTime > latencyMeasurement.end) void finishLatency();
   const tolerance = Number($('tolerance').value) || 20;
   view.draw(recent, { now:audioTime, reference, tolerance });
   text('duration', formatDuration(session ? Math.max(0, audioTime - session.startedAt) : 0));
   text('hit-count', String(session?.count ?? 0)); text('unknown-count', `${unknownCount} unclassified`);
   const range = reference ? Math.round(Math.min(120, reference.step * 500)) : 0;
   text('axis-left', reference ? `Ahead · −${range} ms` : 'Recent hits'); text('axis-center', reference ? `Center ±${tolerance} ms` : ''); text('axis-right', reference ? `+${range} ms · Behind` : 'Now');
-  text('reference-label', reference ? (reference.aligned ? 'Personal center' : 'Timing unaligned') : $('click-enabled').checked ? 'Click on · start to measure' : 'Click off · activity only');
-  text('align-center', reference?.aligned ? 'Recenter' : 'Set center');
-  $('align-center').disabled = !listening || !reference || recent.filter(e => e.instrument !== 'unknown' && e.deviation !== null && !e.clipped).length < 8;
+  text('reference-label', reference ? `${latency.ms} ms · ${latency.source}` : $('click-enabled').checked ? 'Click on · start to measure' : 'Click off · activity only');
   for (const id of INSTRUMENTS) {
     const events = laneEvents(id), stats = reference ? laneStats(events, tolerance) : null;
     let label = events.length ? `${events.length} hits` : '—';
     if (stats?.count >= 4) {
       const center = Math.abs(stats.median) <= tolerance ? 'Centered' : `${Math.round(Math.abs(stats.median))} ms ${stats.median < 0 ? 'ahead' : 'behind'}`;
-      label = `${reference.aligned ? center + ' · ' : ''}spread ${Math.round(stats.spread)} ms`;
+      label = `${center} · spread ${Math.round(stats.spread)} ms`;
     }
     text(`${id}-stats`, label);
   }

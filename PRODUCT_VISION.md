@@ -1,6 +1,6 @@
 # PRESTIN — Product vision and development brief
 
-Founder brief supplied on 19 December 2026. This document preserves the product requirements; it does not claim that all requirements are implemented. The current delivery boundary is v0.1 in README.md.
+Founder brief supplied on 19 December 2026. This document preserves the product requirements; it does not claim that all requirements are implemented. The current delivery boundary is v0.3 in README.md.
 
 ## Your role
 
@@ -295,3 +295,7 @@ Keep the practice interface extremely minimal. Remove marketing taglines, introd
 ## Founder refinement — instrument timing view
 
 The practice view must make placement understandable while playing: hi-hat on top, snare in the middle, bass drum on the bottom. Show individual hits and their grouping around a timing center, with a distribution that makes consistency and ahead/behind tendencies visible. A generic amplitude line chart does not satisfy this use case. Fix repeated startup failures caused by skipped-sample messages; recover from normal startup gaps without repeated Start attempts.
+
+## Founder refinement — bass attacks and latency, 20 December 2026
+
+Suppress repeated bass-drum detections from low-frequency oscillation and decay while retaining fresh attacks. Remove Set center entirely. Start latency correction at the founder's 71 ms wired-headphone iPhone value and allow direct manual adjustment. Offer measurement using app clicks played through headphones held next to the active microphone. Preserve the minimal instrument-lane view and distinguish a supplied preset from a measured route delay.

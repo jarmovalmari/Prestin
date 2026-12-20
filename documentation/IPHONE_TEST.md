@@ -1,14 +1,13 @@
 # Real-kit iPhone field test
 
-## v0.2 priority checks
+## v0.3 priority checks
 
-- Start and stop at least ten times. Normal startup should no longer fail with a skipped-samples message. Note any remaining error text and whether input ever stays absent for five seconds.
-- Calibrate six isolated bass-drum hits, then snare, then hi-hat. Check whether the small held-out check passes. Retry at different intensities, phone positions, and input gain conditions.
-- Enable Click through headphones, select BPM/grid, play at least eight steady recognized hits and Set center. Deliberately move a single instrument ahead/behind and check its lane. Spread should widen for inconsistent placement.
-- Confirm that the center does not silently move to follow drift. Recenter, BPM/grid changes and long input gaps intentionally reset the reference.
-- Compare auto labels with what you actually played, especially simultaneous kick/hat and snare/hat. Record wrong labels and unclassified hits separately. For timing practice while recognition is unreliable, use an explicitly manual single-instrument mode.
-- Setting a personal center does not prove absolute beat alignment or calibrate hardware latency. Do not use the reported milliseconds as validated physical timing accuracy.
-
+- Refresh the live app. Confirm there is no Set center button and Latency starts at 71 ms on a fresh visit.
+- Play six isolated bass hits during kit calibration. Each strike should advance once even while the shell rings. Then test fast doubles and softer strokes after loud hits; report misses as well as extras.
+- With wired headphones and the click on, compare 71 ms to a manually adjusted value. Increasing it should move the distribution earlier, decreasing it later. The click itself should not shift. Reload to check persistence.
+- Open Settings & details → Headphone latency → Measure. Hold one headphone beside the active microphone and play test clicks in quiet. Repeat three times on the same route; note values and reported spread. Test cancellation and an intentionally noisy run: the previous value must survive failure.
+- Confirm which microphone Safari uses when headphones are connected. Keep that route for practice. A loopback value includes acoustic travel and click-detection bias; compare bass, snare, and hat placement rather than assuming physical accuracy from the number.
+- Start/stop repeatedly; brief startup gaps should recover. If interrupted during latency measurement, retry that measurement instead of accepting an uncertain number.
 
 This checklist is intentionally manual: there is no attached iPhone or acoustic kit in the development environment. Desktop mobile emulation cannot verify Safari's physical audio route or Spotify/Apple Music coexistence.
 

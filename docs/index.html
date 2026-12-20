@@ -7,8 +7,8 @@
   <meta name="description" content="Live acoustic drum analysis.">
   <title>Prestin</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=0.2.0">
-  <script type="module" src="./app.js?v=0.2.0"></script>
+  <link rel="stylesheet" href="./styles.css?v=0.3.0">
+  <script type="module" src="./app.js?v=0.3.0"></script>
 </head>
 <body>
   <main>
@@ -23,7 +23,7 @@
       <label class="bpm-control"><input id="bpm" type="number" min="40" max="240" step="1" value="120" aria-label="Metronome BPM"><span>BPM</span></label>
       <select id="subdivision" aria-label="Timing grid"><option value="1">1/4</option><option value="2" selected>1/8</option><option value="3">Triplets</option><option value="4">1/16</option></select>
     </section>
-    <div class="reference-status"><span id="reference-label">Click off · activity only</span><button id="align-center" class="text-button" type="button" disabled>Set center</button></div>
+    <div class="reference-status"><span id="reference-label">Click off · activity only</span><label class="latency-control">Latency <input id="latency-ms" type="number" min="0" max="350" step="1" value="71" aria-label="Latency correction in milliseconds"> ms</label></div>
     <section id="calibration" class="calibration" aria-label="Kit calibration" hidden>
       <div class="card-heading"><h2 id="calibration-title">Bass drum</h2><button id="cancel-calibration" class="text-button" type="button">Cancel</button></div>
       <p id="calibration-prompt">Play 6 isolated hits, one at a time.</p><div class="card-heading"><output id="calibration-progress" aria-live="polite">0 / 6</output><button id="next-instrument" class="primary" type="button" disabled>Next</button></div>
@@ -37,13 +37,19 @@
     </section>
     <div class="kit-controls"><span id="kit-status">Kit not calibrated</span><button id="calibrate-kit" class="text-button" type="button">Calibrate kit</button></div>
     <details class="details"><summary>Settings &amp; details</summary>
+      <div class="setting-row"><span>Headphone latency</span><button id="measure-latency" class="text-button" type="button">Measure</button></div>
+      <section id="latency-calibration" class="calibration" aria-label="Latency calibration" hidden>
+        <div class="card-heading"><h2>Measure latency</h2><button id="cancel-latency" class="text-button" type="button">Close</button></div>
+        <p>Place a wired headphone beside the active microphone. Keep quiet while 8 clicks play. Use the same audio route for practice.</p>
+        <button id="begin-latency" class="primary" type="button">Play test clicks</button><p id="latency-progress" role="status"></p>
+      </section>
       <label class="setting-row">Input labels<select id="label-mode"><option value="auto">Auto · calibrated kit</option><option value="hat">Hi-hat only · manual</option><option value="snare">Snare only · manual</option><option value="kick">Bass drum only · manual</option></select></label>
       <label class="setting-row">Center band ±<span><input id="tolerance" type="number" min="5" max="50" step="5" value="20" aria-label="Center tolerance in milliseconds"> ms</span></label>
       <div class="input-section"><div class="input-heading"><span>Input</span><span id="input-value">—</span></div><div id="input-meter" class="meter" role="meter" aria-label="Microphone peak level in decibels relative to full scale" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"><div id="meter-fill"></div><span class="meter-limit"></span></div></div>
       <div class="sensitivity-section"><div class="sensitivity-heading"><label for="sensitivity">Sensitivity</label><output id="sensitivity-value" for="sensitivity">55</output></div><input id="sensitivity" type="range" min="0" max="100" value="55" step="1"></div>
       <p>Latest relative intensity: <span id="intensity">—</span> / 100</p>
       <p class="measurement-note">Each dot is a detected hit. The curve shows the last 32 matched hits per lane, up to 30 seconds. A narrow group means consistent placement. Spread is the width containing the middle 80% of these hits.</p>
-      <p class="measurement-note">Click timing uses the nearest selected subdivision. Set center after 8 steady, classified hits to use your current pocket as a personal reference. It does not measure device latency or prove you are on the physical beat. Center resets on Start, reference changes, and long input gaps. Ahead/behind describes placement, not a proven tempo trend.</p>
+      <p class="measurement-note">Timing uses the nearest selected subdivision after subtracting the latency correction. The 71 ms starting value is a preset, not a measurement of this device. Increase latency to move hits earlier; decrease it to move them later. Measure again after changing the audio route. The click test includes speaker-to-microphone travel and detector delay; it cannot establish exact drum-onset accuracy. Ahead/behind describes placement, not a proven tempo trend.</p>
       <p class="measurement-note">Use headphones with the click; speaker clicks can be detected as hits. Auto labels are experimental kit-template matches. Overlap, ghosts, and unfamiliar sounds can be missed or mislabeled. Manual mode labels every hit as the selected instrument; play that instrument alone.</p>
       <section id="summary" aria-labelledby="summary-title" hidden><div class="card-heading"><h2 id="summary-title">Last session</h2><button id="export" class="text-button" type="button">Export</button></div><p id="summary-text"></p><p id="storage-note" class="muted" hidden></p></section>
       <div class="card-heading"><h2>History</h2><span id="history-count">0</span></div><div id="history"></div><button id="clear-history" type="button" class="text-button" hidden>Clear history</button>

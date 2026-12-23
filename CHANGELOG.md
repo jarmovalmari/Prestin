@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- Removed simultaneous kick/snare guesses from one onset to avoid phantom snare hits. True unison kick/snare strokes may appear as one event or remain unknown.
+- Shortened treble masking after accents and allowed clear hat attacks after 34 ms.
+- Requested ambient audio before click-off capture and restored the prior preference on stop, permission failure or click activation. Spotify coexistence still needs iPhone validation.
+
 ## 0.4.0 — 2026-12-20
 
 - Added single-lane Practice pad mode with a speaker click, requested echo cancellation, spectral/tone rejection, and separate manual latency storage.

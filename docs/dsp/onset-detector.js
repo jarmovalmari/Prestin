@@ -123,13 +123,17 @@ export class OnsetDetector {
     const brightAttack = attackRms > this.attackEnvelope * .2 && attackRms > threshold && attackRms > this.attackBandEnvelope * 1.4 && attackRms > this.previousAttackRms * 1.5;
     // A quiet hat must not compete with the bass drum's broadband envelope.
     // Two high-pass stages limit low-frequency leakage into this independent gate.
-    this.hatEnvelope *= Math.exp(-seconds / .065);
+    this.hatEnvelope *= Math.exp(-seconds / (this.padMode ? .065 : .032));
     const hatAttack = hatRms > Math.max(this.floor * .3, this.noise) && hatRms > this.hatEnvelope * 1.6 && hatRms > this.previousHatRms * 1.8;
     // A missing quantum can create a high-frequency edge in a continuing
     // bass wave. During the first two frames, require a new body attack too.
     const spectralAttack = this.gapWarmup <= 0 && (brightAttack || hatAttack);
     this.gapWarmup = Math.max(0, this.gapWarmup - 1);
-    const onset = (bodyAttack || spectralAttack) && frameStart - this.lastOnset >= this.refractory;
+    // A sharp treble attack can follow a drum before its body has decayed.
+    const distinctHat = !this.padMode && this.gapWarmup === 0 && hatAttack &&
+      hatRms > this.hatEnvelope * 3 && hatRms > this.previousHatRms * 4;
+    const guard = distinctHat ? this.sampleRate * .034 : this.refractory;
+    const onset = (bodyAttack || spectralAttack) && frameStart - this.lastOnset >= guard;
     if (onset) {
       this.lastOnset = frameStart;
       this.pending = {

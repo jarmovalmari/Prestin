@@ -1,14 +1,14 @@
-import { isSpeakerClick } from './dsp/click-filter.js?v=0.4.0';
-import { LatencyMeasurement, loadLatency, saveLatency, validLatency } from './model/latency.js?v=0.4.0';
-import { AudioCapture, microphoneError } from './audio/capture.js?v=0.4.0';
-import { Metronome } from './audio/metronome.js?v=0.4.0';
-import { amplitudeToDb, relativeIntensity } from './dsp/onset-detector.js?v=0.4.0';
-import { classifyHit, trainKit, INSTRUMENTS } from './dsp/classifier.js?v=0.4.0';
-import { TimingReference, laneStats } from './model/timing.js?v=0.4.0';
-import { loadKit, saveKit } from './model/kit.js?v=0.4.0';
-import { Session, formatDuration } from './model/session.js?v=0.4.0';
-import { readSensitivity, saveSensitivity, readHistory, saveSummary, clearHistory } from './model/storage.js?v=0.4.0';
-import { TimingView } from './ui/timing-view.js?v=0.4.0';
+import { isSpeakerClick } from './dsp/click-filter.js?v=0.4.1';
+import { LatencyMeasurement, loadLatency, saveLatency, validLatency } from './model/latency.js?v=0.4.1';
+import { AudioCapture, microphoneError } from './audio/capture.js?v=0.4.1';
+import { Metronome } from './audio/metronome.js?v=0.4.1';
+import { amplitudeToDb, relativeIntensity } from './dsp/onset-detector.js?v=0.4.1';
+import { classifyHit, trainKit, INSTRUMENTS } from './dsp/classifier.js?v=0.4.1';
+import { TimingReference, laneStats } from './model/timing.js?v=0.4.1';
+import { loadKit, saveKit } from './model/kit.js?v=0.4.1';
+import { Session, formatDuration } from './model/session.js?v=0.4.1';
+import { readSensitivity, saveSensitivity, readHistory, saveSummary, clearHistory } from './model/storage.js?v=0.4.1';
+import { TimingView } from './ui/timing-view.js?v=0.4.1';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
@@ -54,6 +54,7 @@ async function requestWakeLock(generation) {
 function recover(message) { text('recovery-status', message); recoveryUntil = performance.now() + 4000; }
 function prepareReference() {
   metronome?.stop(); reference = null; recent = [];
+  if (state === 'listening' && listenMode === 'play') capture.setMusicMix(!$('click-enabled').checked);
   if (state !== 'listening' || calibration || listenMode === 'latency' || !$('click-enabled').checked) return;
   const bpm = Number($('bpm').value), subdivision = Number($('subdivision').value);
   if (!Number.isFinite(bpm) || bpm < 40 || bpm > 240) { showMessage('Choose a BPM from 40 to 240.'); return; }
@@ -70,7 +71,7 @@ async function start(mode = 'play') {
   if (mode !== 'latency') $('latency-calibration').hidden = true;
   showMessage(''); setState('starting');
   try {
-    const settings = await capture.start(sensitivity, mode === 'latency' ? 'kit' : practiceMode);
+    const settings = await capture.start(sensitivity, mode === 'latency' ? 'kit' : practiceMode, mode === 'play' && !$('click-enabled').checked);
     if (generation !== actionGeneration) return;
     session = new Session(settings.startedAt, settings, sensitivity);
     frozenAudioTime = settings.startedAt; level = 0; clipUntil = 0; unknownCount = 0; ignoredClicks = 0; recent = [];

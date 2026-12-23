@@ -92,3 +92,21 @@ test('worklet retains quiet hat attacks while a much louder bass body decays',()
   const hits=p.messages.filter(m=>m.type==='hit');assert.equal(hits.length,7);
   for(const time of times)assert.ok(hits.some(h=>Math.abs(h.time-time)<.008 && h.attackBands?.[3]>.8));
 });
+test('a quiet hat survives a kick 44 ms earlier and a louder hat 85 ms earlier',async()=>{
+  const {drumSignal}=await import('./browser/signal-fixtures.js');
+  const {trainKit,classifyHit,INSTRUMENTS}=await import('../docs/dsp/classifier.js');
+  const {extractFeatures}=await import('../docs/dsp/features.js');
+  const {profile}=trainKit(Object.fromEntries(INSTRUMENTS.map(id=>[id,Array.from({length:6},(_,i)=>
+    extractFeatures(drumSignal(id,48000,.4,13+i*19).subarray(0,1536),48000))])));
+  for(const [kind,delay] of [['kick',.044],['hat',.085],['snare',.125]]){
+    const p=new Processor({}), input=new Float32Array(48000);
+    input.set(drumSignal(kind,48000,.65),9600);
+    drumSignal('hat',48000,.11,37).forEach((x,i)=>input[9600+Math.round(delay*48000)+i]+=x);
+    for(let i=0;i<input.length;i+=128){globalThis.currentFrame=i;p.process([[input.subarray(i,i+128)]],[[new Float32Array(128)]]);}
+    const hits=p.messages.filter(m=>m.type==='hit');
+    assert.equal(hits.length,2,kind);
+    assert.ok(Math.abs(hits[1].time-.2-delay)<.004);
+    const hat=hits[1];
+    assert.deepEqual(classifyHit(hat.features,profile,hat.clipped,hat.attackBands).instruments,['hat'],kind);
+  }
+});

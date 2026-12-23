@@ -44,13 +44,13 @@ export function trainKit(examples) {
 export function classifyHit(features, profile, clipped = false, attackBands) {
   const single = classify(features, profile, false);
   const fallback = single.instrument !== 'unknown' ? { instruments:[single.instrument], reason:clipped ? 'clipped-template-match' : single.reason } : { instruments:['unknown'], reason:single.reason };
-  if (clipped) return fallback;
-  if (clipped || !validProfile(profile) || !validFeatures(features)) return { instruments:['unknown'], reason:clipped ? 'clipped-uncertain' : single.reason };
+  if (clipped || !validProfile(profile) || !validFeatures(features)) return fallback;
   if (Array.isArray(attackBands) && attackBands.length === 4) {
     const scores=INSTRUMENTS.map(id=>({id,d:Math.sqrt(attackBands.reduce((sum,v,i)=>sum+(v-profile.classes[id].center[i])**2,0))})).sort((a,b)=>a.d-b.d);
     if(scores[0].d<.3 && scores[1].d-scores[0].d>.08) return {instruments:[scores[0].id],reason:'new-band-attack'};
     return {instruments:['unknown'],reason:'masked-attack'};
   }
+  if (single.instrument === 'hat') return fallback;
   const bandDistance = (a,b) => Math.sqrt(a.slice(0,4).reduce((sum,v,i)=>sum+(v-b[i])**2,0));
   const alone = Math.min(...INSTRUMENTS.map(id=>bandDistance(features,profile.classes[id].center)));
   const fits=[];
@@ -65,6 +65,9 @@ export function classifyHit(features, profile, clipped = false, attackBands) {
   }
   fits.sort((a,b)=>a.d-b.d);
   const best=fits[0], alternative=fits.find(f=>f.instruments.join()!==best?.instruments.join());
+  // A kick's beater and body can mimic a kick/snare blend. A single
+  // window cannot establish two independent drum attacks.
+  if (best && !best.instruments.includes('hat')) return fallback;
   if(best && best.d<.035 && best.d<alone*.5 && (!alternative || alternative.d-best.d>.015)) return {instruments:best.instruments,reason:'possible-overlap'};
   return fallback;
 }

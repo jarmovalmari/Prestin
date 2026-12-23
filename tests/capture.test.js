@@ -57,3 +57,17 @@ test('pad mode requests echo cancellation without enabling gain control',async()
     assert.deepEqual(constraints.audio.echoCancellation,{ideal:true});assert.deepEqual(constraints.audio.autoGainControl,{ideal:false});await capture.stop();
   }finally{mock.restore();}
 });
+test('click-off mixing precedes the mic request and restores the session on toggle, stop and denial', async()=>{
+  const session={type:'auto'};
+  let deny=false;
+  const mock=install(async()=>{assert.equal(session.type,'ambient');if(deny)throw new DOMException('Denied','NotAllowedError');return stream();});
+  navigator.audioSession=session;
+  try {
+    const capture=new AudioCapture(()=>{},()=>{});
+    await capture.start(55,'kit',true);
+    capture.setMusicMix(false);assert.equal(session.type,'auto');
+    capture.setMusicMix(true);await capture.stop();assert.equal(session.type,'auto');
+    deny=true;await assert.rejects(capture.start(55,'kit',true),{name:'NotAllowedError'});
+    assert.equal(session.type,'auto');
+  }finally{mock.restore();}
+});

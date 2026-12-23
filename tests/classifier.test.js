@@ -55,7 +55,7 @@ test('new hi-hat band energy is separated from a louder continuing bass tail',()
 });
 test('actual summed source fixtures can show tentative pairs instead of disappearing',()=>{
   const {profile}=trainKit(samples());
-  for(const pair of [['kick','hat'],['snare','hat'],['kick','snare']]) {
+  for(const pair of [['kick','hat'],['snare','hat']]) {
     const a=drumSignal(pair[0]),b=drumSignal(pair[1]);
     const f=extractFeatures(a.map((x,i)=>x+b[i]).subarray(0,1536),48000);
     const result=classifyHit(f,profile);
@@ -74,4 +74,15 @@ test('actual hard-clipped calibration fixtures remain separable and identify a h
   const examples=Object.fromEntries(INSTRUMENTS.map(id=>[id,Array.from({length:6},(_,i)=>f(id,4+i*.2,13+i*19))]));
   const result=trainKit(examples);assert.equal(result.ok,true);
   assert.deepEqual(classifyHit(f('snare',5,303),result.profile,true).instruments,['snare']);
+});
+
+test('kick with a snare-like beater component never creates a second snare label',()=>{
+  const {profile}=trainKit(samples());
+  const kick=drumSignal('kick'), beater=drumSignal('snare');
+  for(const amount of [.5,.8,1]){
+    const f=extractFeatures(kick.map((x,i)=>x+amount*beater[i]).subarray(0,1536),48000);
+    const result=classifyHit(f,profile);
+    assert.ok(result.instruments.length===1 && !result.instruments.includes('snare'));
+  }
+  assert.deepEqual(classifyHit(features('snare'),profile).instruments,['snare']);
 });

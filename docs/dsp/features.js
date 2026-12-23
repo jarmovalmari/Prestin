@@ -1,4 +1,4 @@
-import { clickSimilarity } from './click-filter.js?v=0.4.0';
+import { clickSimilarity } from './click-filter.js?v=0.4.1';
 // A short, gain-normalized timbre/shape fingerprint. No audio leaves the worklet.
 export function extractFeatures(samples, sampleRate) {
   const coefficients = [180, 900, 3500].map(hz => 1 - Math.exp(-2 * Math.PI * hz / sampleRate));
@@ -33,7 +33,9 @@ function bandEnergy(samples, sampleRate) {
 }
 export function novelBands(samples, before, older, sampleRate) {
   const current=bandEnergy(samples,sampleRate), a=bandEnergy(before,sampleRate), b=bandEnergy(older,sampleRate);
-  const background=a.map((v,i)=>Math.max(v,b[i]));
+  // Treble can fall quickly after an accent. Use the most recent window
+  // for it so an older accent cannot erase a fresh, quieter hat.
+  const background=a.map((v,i)=>i===3 ? v : Math.max(v,b[i]));
   const sum=current.reduce((s,v)=>s+v,0);
   if(background.reduce((s,v)=>s+v,0)<sum*.15)return undefined;
   const novel=current.map((v,i)=>v>background[i]*1.25 ? v-background[i] : 0);

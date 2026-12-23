@@ -1,3 +1,4 @@
+import { matchSpectra, validSpectra } from './overlap.js?v=0.5.0';
 export const INSTRUMENTS = ['kick', 'snare', 'hat'];
 const WEIGHTS = [2, 2, 2, 2, 1, 1, 1, 1];
 export const validFeatures = f => Array.isArray(f) && f.length === 8 && f.every(x => Number.isFinite(x) && x >= 0 && x <= 1);
@@ -5,7 +6,7 @@ export function distance(a, b) {
   return Math.sqrt(a.reduce((sum, v, i) => sum + WEIGHTS[i] * (v - b[i]) ** 2, 0) / 12);
 }
 export function validProfile(profile) {
-  return profile?.version === 1 && INSTRUMENTS.every(id => validFeatures(profile.classes?.[id]?.center) &&
+  return profile?.version === 1 && (!profile.spectra || validSpectra(profile.spectra)) && INSTRUMENTS.every(id => validFeatures(profile.classes?.[id]?.center) &&
     Number.isFinite(profile.classes[id].radius) && profile.classes[id].radius >= .045 && profile.classes[id].radius <= .16);
 }
 export function classify(features, profile, clipped = false) {
@@ -41,7 +42,7 @@ export function trainKit(examples) {
 
 // Tentative two-source matching in normalized band energy. Kept separate from
 // the strict single-hit classifier used to validate an isolated kit profile.
-export function classifyHit(features, profile, clipped = false, attackBands) {
+export function classifyHit(features, profile, clipped = false, attackBands, spectrum) {
   const single = classify(features, profile, false);
   const fallback = single.instrument !== 'unknown' ? { instruments:[single.instrument], reason:clipped ? 'clipped-template-match' : single.reason } : { instruments:['unknown'], reason:single.reason };
   if (clipped || !validProfile(profile) || !validFeatures(features)) return fallback;
@@ -50,6 +51,12 @@ export function classifyHit(features, profile, clipped = false, attackBands) {
     if(scores[0].d<.3 && scores[1].d-scores[0].d>.08) return {instruments:[scores[0].id],reason:'new-band-attack'};
     return {instruments:['unknown'],reason:'masked-attack'};
   }
+  if (profile.spectra) {
+    const instruments = matchSpectra(spectrum, profile.spectra);
+    if (!instruments) return fallback;
+    return { instruments, reason: instruments.length > 1 ? 'possible-overlap' : 'spectral-match' };
+  }
+  // Older profiles only contain four broad bands.
   if (single.instrument === 'hat') return fallback;
   const bandDistance = (a,b) => Math.sqrt(a.slice(0,4).reduce((sum,v,i)=>sum+(v-b[i])**2,0));
   const alone = Math.min(...INSTRUMENTS.map(id=>bandDistance(features,profile.classes[id].center)));

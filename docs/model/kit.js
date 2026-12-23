@@ -1,4 +1,4 @@
-import { validProfile } from '../dsp/classifier.js?v=0.4.1';
+import { validProfile } from '../dsp/classifier.js?v=0.5.0';
 const KEY = 'prestin.kit.v1';
 export function loadKit(storage) {
   try { storage ??= globalThis.localStorage; const kit = JSON.parse(storage.getItem(KEY)); return validProfile(kit) ? kit : null; }

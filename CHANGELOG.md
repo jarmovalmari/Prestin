@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Learn ten frequency bands per instrument during kit calibration. Check isolated variation before testing all pairs and triples. Require independent evidence for each additional lane.
+- Preserve older profiles and prompt for recalibration. Shared onsets remain excluded from per-limb timing statistics.
+
+
 ## 0.4.1
 
 - Removed simultaneous kick/snare guesses from one onset to avoid phantom snare hits. True unison kick/snare strokes may appear as one event or remain unknown.

@@ -1,4 +1,5 @@
-import { clickSimilarity } from './click-filter.js?v=0.4.1';
+import { spectrum } from './overlap.js?v=0.5.0';
+import { clickSimilarity } from './click-filter.js?v=0.5.0';
 // A short, gain-normalized timbre/shape fingerprint. No audio leaves the worklet.
 export function extractFeatures(samples, sampleRate) {
   const coefficients = [180, 900, 3500].map(hz => 1 - Math.exp(-2 * Math.PI * hz / sampleRate));
@@ -82,7 +83,7 @@ export class FeatureWindows {
         }
         attackBands=novelBands(samples,before,older,this.sampleRate);
       }
-      emit({ ...hit, attackBands, clipped: hit.clipped || samples.some(x => Math.abs(x) >= .985), features: extractFeatures(samples, this.sampleRate),
+      emit({ ...hit, attackBands, spectrum: this.padMode ? undefined : spectrum(samples, this.sampleRate), clipped: hit.clipped || samples.some(x => Math.abs(x) >= .985), features: extractFeatures(samples, this.sampleRate),
         clickSimilarity: this.padMode ? clickSimilarity(samples, this.sampleRate) : undefined });
     }
   }

@@ -7,8 +7,8 @@
   <meta name="description" content="Live acoustic drum analysis.">
   <title>Prestin</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=0.4.1">
-  <script type="module" src="./app.js?v=0.4.1"></script>
+  <link rel="stylesheet" href="./styles.css?v=0.5.0">
+  <script type="module" src="./app.js?v=0.5.0"></script>
 </head>
 <body>
   <main>
@@ -54,7 +54,7 @@
       <p>Latest relative intensity: <span id="intensity">—</span> / 100</p>
       <p class="measurement-note">Each dot is a detected hit. The curve shows the last 32 matched hits per lane, up to 30 seconds. A narrow group means consistent placement. Spread is the width containing the middle 80% of these hits.</p>
       <p class="measurement-note">Timing uses the nearest selected subdivision after subtracting the latency correction. The 71 ms starting value is a preset, not a measurement of this device. Increase latency to move hits earlier; decrease it to move them later. Measure again after changing the audio route. The click test includes speaker-to-microphone travel and detector delay; it cannot establish exact drum-onset accuracy. Ahead/behind describes placement, not a proven tempo trend.</p>
-      <p class="measurement-note">Use headphones in Drum kit mode. Practice pad mode requests echo cancellation and filters recognizable speaker clicks; room echoes can still leak through. Auto kit labels, including possible overlapping pairs, are experimental template matches. Overlap, ghosts, and unfamiliar sounds can be missed or mislabeled. Manual mode labels every hit as the selected instrument; play that instrument alone. Hollow dots show clipped or uncertain hits and are excluded from timing statistics. Clipping cannot be undone in software; lower input gain if your device supports it or move the phone farther away.</p>
+      <p class="measurement-note">Use headphones in Drum kit mode. Practice pad mode requests echo cancellation and filters recognizable speaker clicks; room echoes can still leak through. Auto kit labels, including simultaneous pairs and triples, are experimental template matches. Overlap, ghosts, and unfamiliar sounds can be missed or mislabeled. Manual mode labels every hit as the selected instrument; play that instrument alone. Hollow dots show clipped or uncertain hits and are excluded from timing statistics. Clipping cannot be undone in software; lower input gain if your device supports it or move the phone farther away.</p>
       <section id="summary" aria-labelledby="summary-title" hidden><div class="card-heading"><h2 id="summary-title">Last session</h2><button id="export" class="text-button" type="button">Export</button></div><p id="summary-text"></p><p id="storage-note" class="muted" hidden></p></section>
       <div class="card-heading"><h2>History</h2><span id="history-count">0</span></div><div id="history"></div><button id="clear-history" type="button" class="text-button" hidden>Clear history</button>
       <p class="measurement-note">Audio stays on your device. Kit fingerprints and summaries are saved locally; no recordings. Capture stops when Safari is hidden. Headphone routing and music compatibility need device testing.</p>

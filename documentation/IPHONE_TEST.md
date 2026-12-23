@@ -63,3 +63,7 @@ Send the exported JSON and brief observations through your usual channel or a Gi
 - Misses, extra hits, overlap, clipping:
 - Start/stop and music route behavior:
 - Session length / any failure:
+
+## 0.5 simultaneous detection
+
+Recalibrate using isolated hits and select Auto. Play ten kicks alone at different strengths and check for phantom snare dots. Try kick + snare, kick + hat, snare + hat and all three. Check each lane, including soft hats under accents. Note clipping and the phone position if a lane disappears or an extra lane lights up.

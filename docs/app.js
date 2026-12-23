@@ -1,14 +1,15 @@
-import { isSpeakerClick } from './dsp/click-filter.js?v=0.4.1';
-import { LatencyMeasurement, loadLatency, saveLatency, validLatency } from './model/latency.js?v=0.4.1';
-import { AudioCapture, microphoneError } from './audio/capture.js?v=0.4.1';
-import { Metronome } from './audio/metronome.js?v=0.4.1';
-import { amplitudeToDb, relativeIntensity } from './dsp/onset-detector.js?v=0.4.1';
-import { classifyHit, trainKit, INSTRUMENTS } from './dsp/classifier.js?v=0.4.1';
-import { TimingReference, laneStats } from './model/timing.js?v=0.4.1';
-import { loadKit, saveKit } from './model/kit.js?v=0.4.1';
-import { Session, formatDuration } from './model/session.js?v=0.4.1';
-import { readSensitivity, saveSensitivity, readHistory, saveSummary, clearHistory } from './model/storage.js?v=0.4.1';
-import { TimingView } from './ui/timing-view.js?v=0.4.1';
+import { trainSpectra } from './dsp/overlap.js?v=0.5.0';
+import { isSpeakerClick } from './dsp/click-filter.js?v=0.5.0';
+import { LatencyMeasurement, loadLatency, saveLatency, validLatency } from './model/latency.js?v=0.5.0';
+import { AudioCapture, microphoneError } from './audio/capture.js?v=0.5.0';
+import { Metronome } from './audio/metronome.js?v=0.5.0';
+import { amplitudeToDb, relativeIntensity } from './dsp/onset-detector.js?v=0.5.0';
+import { classifyHit, trainKit, INSTRUMENTS } from './dsp/classifier.js?v=0.5.0';
+import { TimingReference, laneStats } from './model/timing.js?v=0.5.0';
+import { loadKit, saveKit } from './model/kit.js?v=0.5.0';
+import { Session, formatDuration } from './model/session.js?v=0.5.0';
+import { readSensitivity, saveSensitivity, readHistory, saveSummary, clearHistory } from './model/storage.js?v=0.5.0';
+import { TimingView } from './ui/timing-view.js?v=0.5.0';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
@@ -41,7 +42,7 @@ function setState(next) {
   if (practiceMode === 'pad') $('label-mode').disabled = true;
 }
 function updateKitStatus() {
-  text('kit-status', $('label-mode').value !== 'auto' ? 'Manual labels · single instrument' : kit ? 'Kit calibrated · experimental' : 'Kit not calibrated');
+  text('kit-status', $('label-mode').value !== 'auto' ? 'Manual labels · single instrument' : kit ? kit.spectra ? 'Kit calibrated · experimental' : 'Recalibrate for simultaneous hits' : 'Kit not calibrated');
   text('calibrate-kit', kit ? 'Recalibrate kit' : 'Calibrate kit');
 }
 async function requestWakeLock(generation) {
@@ -129,7 +130,7 @@ function onAudio(data) {
     if (practiceMode === 'pad' && isSpeakerClick(data, reference)) { ignoredClicks++; return; }
     const mode = $('label-mode').value;
     const result = practiceMode === 'pad' ? { instruments:['pad'], reason:'single-source' } :
-      mode === 'auto' ? classifyHit(data.features, kit, data.clipped, data.attackBands) : { instruments:[mode], reason:'manual' };
+      mode === 'auto' ? classifyHit(data.features, kit, data.clipped, data.attackBands, data.spectrum) : { instruments:[mode], reason:'manual' };
     const deviation = reference ? reference.deviation(data.time) : null;
     const timingReliable = !data.clipped && result.reason !== 'possible-overlap' && result.instruments[0] !== 'unknown';
     const event = { ...data, ...result, deviation, timingReliable };
@@ -151,7 +152,7 @@ function onAudio(data) {
     if (data.clockReset || !Number.isFinite(data.gapFrames) || data.gapFrames > session.settings.sampleRate * .1) {
       recent = []; prepareReference();
       if (calibration) {
-        calibration.examples[INSTRUMENTS[calibration.index]] = []; calibration.lastTime = -Infinity; updateCalibration();
+        calibration.spectra[INSTRUMENTS[calibration.index]] = []; calibration.examples[INSTRUMENTS[calibration.index]] = []; calibration.lastTime = -Infinity; updateCalibration();
       }
       recover('Input recovered');
     } else recover('Input recovered');
@@ -176,11 +177,11 @@ function collectCalibration(hit) {
   if (examples.length >= 6 || hit.time - calibration.lastTime < .3 || !hit.features) return;
   // Keep usable clipped examples; held-out kit validation still decides whether
   // the sounds are separable. Clipping must not silently erase loud snares.
-  calibration.lastTime = hit.time; examples.push(hit.features); updateCalibration();
+  calibration.lastTime = hit.time; examples.push(hit.features); calibration.spectra[id].push(hit.spectrum); updateCalibration();
   if (hit.clipped) text('calibration-prompt', 'Captured · input clipped');
 }
 $('calibrate-kit').addEventListener('click', () => {
-  calibration = { index:0, examples:{ kick:[], snare:[], hat:[] }, lastTime:-Infinity };
+  calibration = { index:0, spectra:{ kick:[], snare:[], hat:[] }, examples:{ kick:[], snare:[], hat:[] }, lastTime:-Infinity };
   $('calibration').hidden = false; updateCalibration(); void start('calibration');
 });
 $('cancel-calibration').addEventListener('click', () => { void stop(); });
@@ -188,6 +189,7 @@ $('next-instrument').addEventListener('click', async () => {
   if (!calibration || calibration.examples[INSTRUMENTS[calibration.index]].length < 6) return;
   if (calibration.index < 2) { calibration.index++; calibration.lastTime = capture.time; updateCalibration(); return; }
   const result = trainKit(calibration.examples);
+  if (result.ok) result.profile.spectra = trainSpectra(calibration.spectra);
   await stop();
   if (result.ok) {
     kit = result.profile; const saved = saveKit(kit); $('label-mode').value = 'auto'; updateKitStatus();

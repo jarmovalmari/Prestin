@@ -81,3 +81,7 @@ The synthetic browser fixture is outside the deployed docs/ directory. It substi
 ## 0.4.1
 
 67 automated tests passed. Synthetic worklet events reached the hat classifier 44 ms after kick, 85 ms after a louder hat and 125 ms after snare. A kick with added midrange no longer generates a second snare label. The previous kick/snare pair expectation is intentionally retired. Test real unison strokes separately. Browser capture checks passed with the click off. Mock audio-session tests verify request order and restoration only. Confirm Spotify playback and simultaneous mic activity on the physical phone.
+
+## 0.5 simultaneous detection
+
+Synthetic tests cover isolated strokes, each pair and all three instruments at 44.1 and 48 kHz, with zero and 2 ms offsets. Separate kick fixtures vary pitch and beater amplitude. The browser test calibrates through the worklet, checks two isolated kicks produce no snare, then verifies five kick, three snare and three hat observations across six attacks. Actual drum, room, saturation and relative-level behavior remain unverified.

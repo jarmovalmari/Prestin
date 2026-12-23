@@ -69,3 +69,9 @@ Pad capture requests echoCancellation=true while leaving gain control/noise supp
 Pad mode has one manual source label and separate persisted manual latency. Headphone loopback calibration is hidden in pad mode to avoid accepting a measurement made through a different echo-processing path. Mode changes require stopped capture. Mode and filtered-click counts are included in session summaries.
 
 Short forward input gaps now preserve decay/filter history while clearing incomplete windows and rebasing timestamps. The first two energy frames after a gap require broadband attack evidence; a discontinuity edge alone must not become a fresh high-frequency strike. This can miss a weak high-frequency strike in the first ~4 ms after a real gap. Long gaps and clock resets still clear the detector state.
+
+## 0.5 simultaneous detection
+
+A Hann-windowed FFT of the 32 ms hit window provides ten normalized band powers. The taper reduces the influence of a short beater impulse. Calibration stores the average and maximum-distance envelope of six examples per instrument, after the original held-out check on the separate eight-feature fingerprints. That check does not validate mixtures. No waveform is retained.
+
+For clean attacks, favor a single source within its learned variation. Fit nonnegative power contributions for all seven nonempty subsets. Compare square roots of normalized energies and require each member to materially improve the fit over alternatives lacking it. Low contributions, ambiguous fits, clipping and substantial pre-existing tails limit overlap detection. Simultaneous labels share one timestamp and are never treated as independent measurements of limb alignment. Legacy profiles keep their original fallback until recalibration.

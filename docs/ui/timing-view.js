@@ -1,4 +1,4 @@
-import { density } from '../model/timing.js?v=0.4.1';
+import { density } from '../model/timing.js?v=0.5.0';
 const COLORS = { hat: '#9bdda3', snare: '#edc078', kick: '#86bbef', pad: '#c1ef9a', unknown: '#b8bec3' };
 export class TimingView {
   constructor(canvases) {

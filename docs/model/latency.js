@@ -1,4 +1,4 @@
-import { median, quantile } from './timing.js?v=0.4.1';
+import { median, quantile } from './timing.js?v=0.5.0';
 const KEY = 'prestin.latency.v1';
 export const DEFAULT_LATENCY = { ms: 71, source: 'preset' };
 export function validLatency(value) { return Number.isFinite(value) && value >= 0 && value <= 350; }

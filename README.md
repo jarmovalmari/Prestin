@@ -4,11 +4,17 @@ A local-first acoustic drum practice tool for iPhone Safari.
 
 **App:** https://jarmovalmari.github.io/Prestin/
 
-## v0.4: kit detection and speaker practice-pad mode
+## v0.5 simultaneous kit hits
 
 The main view has hi-hat, snare, and bass-drum lanes in that order. Each detected, matched hit is a dot. Clipped and uncertain hits stay visible as hollow dots; unclassified events have a separate lane only when needed. With the optional click enabled, dots accumulate around a timing center; a smoothed distribution shows the last 32 matched hits per lane, up to 30 seconds. A narrow group means consistent placement. Its position indicates ahead/behind relative to the click after latency correction. The curve is computed from observations, not a fitted or simulated Gaussian.
 
 The click is scheduled on the audio clock, with adjustable BPM and quarter/eighth/triplet/sixteenth grids. It is not a free-playing BPM estimator. Without the click, lanes show activity only and give no timing judgment.
+
+## Simultaneous hits
+
+Tap **Recalibrate kit** once after upgrading from 0.4. Play six isolated strokes per instrument with natural variation, including normal kick beater accents. Choose Auto. The old profile remains usable with limited overlap detection until a successful recalibration.
+
+One attack can now light up kick, snare and hi-hat together. The session counter counts the shared attack once. Each matching lane displays its own dot. Hollow dots on the timing grid share one onset, so they do not supply independent limb timing or enter timing statistics. Saturated signals and attacks over substantial ringing use conservative single-source handling. A faint source may be missed.
 
 ## Playing along with music
 
@@ -38,7 +44,7 @@ If calibration cannot separate your sounds, choose a **manual single-instrument 
 - This measures the current output → acoustic path → active microphone → detector delay. It includes sound travel and click detection error, and does not establish exact drum-onset accuracy. Safari may choose a headset microphone; keep the same route during measurement and playing. Recheck after changing devices, routes, or phone placement.
 - Timing uses the nearest selected subdivision. The app does not infer your intended pattern, detect missing notes, or judge intentional syncopation. Choose a suitable grid. Changes of BPM/grid, a new session, long input gaps, and clock resets clear displayed timing history, while the explicit latency setting is retained.
 - The center band defaults to ±20 ms and is adjustable. Spread is the width between the 10th and 90th percentiles, not a confidence interval. There is no overall playing score.
-- **Auto labels are experimental.** The kit matcher uses frequency-band balance, zero crossings, crest factor, and early/late energy. Ambiguous and out-of-profile inputs remain visible as unclassified. Clipped inputs may retain a recognizable label, but are marked uncertain. Only kick/hat and snare/hat tentative pairs can be shown when two template band-energy profiles explain a mixture distinctly better; these are excluded from precision statistics. Overlapping sources can still merge or be mislabeled; this is not multi-instrument source separation. Six held-out synthetic or calibration hits do not establish real-world recognition accuracy. New band energy is compared against two preceding windows so a quiet hi-hat can be distinguished from an already-ringing bass body; decay-only candidates are suppressed.
+- **Auto labels are experimental.** The kit matcher uses frequency-band balance, zero crossings, crest factor, and early/late energy. Ambiguous and out-of-profile inputs remain visible as unclassified. Clipped inputs may retain a recognizable label, but are marked uncertain. After recalibration, any pair or all three instruments may appear when the spectrum clearly supports each source; these are excluded from precision statistics. Overlapping sources can still merge or be mislabeled; this is not multi-instrument source separation. Six held-out synthetic or calibration hits do not establish real-world recognition accuracy. New band energy is compared against two preceding windows so a quiet hi-hat can be distinguished from an already-ringing bass body; decay-only candidates are suppressed.
 - The kit onset detector uses a decay-aware peak envelope, independent beater and hi-hat attack checks, and a 55 ms retrigger guard (34 ms for a distinct treble attack, 35 ms in pad mode). Fast flams/rolls and ghost notes can be missed. Resonance and other sounds can trigger it.
 - Intensity is relative microphone level, not strike force or SPL. Clipping warnings detect near-full-scale digital samples; analog saturation below that threshold can be invisible.
 - Hardware timing error, visual latency, real-kit recognition accuracy, iPhone routing, music coexistence, and 60-minute physical-device endurance remain unverified. No <5 ms, <50 ms, or recognition-percentage claim is made.

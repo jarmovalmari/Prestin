@@ -50,6 +50,14 @@ document.getElementById('timing-run').onclick=async()=>{
   await wait(()=>$('status-text').textContent==='Stopped');
   check($('kit-status').textContent.includes('Kit calibrated'),'Held-out kit validation passes and local profile is ready');
   check(win.localStorage.getItem('prestin.kit.v1')!==null,'Kit fingerprints saved without raw audio');
+  check(JSON.parse(win.localStorage.getItem('prestin.kit.v1')).spectra?.length===3,'All three spectral templates saved');
+  win.fixture.kind='chords';$('click-enabled').checked=false;
+  $('start-stop').click();await wait(()=>$('status-text').textContent==='Listening');
+  await wait(()=>Number($('hit-count').textContent)>=2);
+  check($('snare-stats').textContent==='—' && $('kick-stats').textContent==='2 hits','Two isolated kicks show no snare');
+  await wait(()=>Number($('hit-count').textContent)>=6);
+  check($('kick-stats').textContent==='5 hits' && $('snare-stats').textContent==='3 hits' && $('hat-stats').textContent==='3 hits','All pairs and triple populate lanes: '+['kick','snare','hat'].map(id=>$(id+'-stats').textContent));
+  $('start-stop').click();await wait(()=>$('status-text').textContent==='Stopped');
   win.fixture.kind='snare';$('click-enabled').checked=true;$('click-enabled').dispatchEvent(new Event('change'));
   $('start-stop').click();await wait(()=>$('status-text').textContent==='Listening');
   await wait(()=>$('snare-stats').textContent.includes('spread'));
@@ -74,7 +82,8 @@ document.getElementById('timing-run').onclick=async()=>{
     log('INFO Real input gap rejected the measurement; retrying');
   }
   check($('latency-progress').textContent.includes('applied'),'Scheduled clicks return through a real 71 ms Web Audio delay and calibrate: '+$('latency-progress').textContent);
-  check(Math.abs(Number($('latency-ms').value)-71)<=3,'Measured audio loopback delay agrees within one analysis frame');
+  const measured=Number($('latency-ms').value);
+  check(Math.abs(measured-71)<=3,'Measured audio loopback delay agrees within one analysis frame');
   check(win.fixture.tracks.every(t=>t.readyState==='ended'),'Latency measurement releases input on completion');
   win.fixture.mode='loopback';$('begin-latency').click();
   await wait(()=>$('status-text').textContent==='Listening');$('cancel-latency').click();
@@ -85,11 +94,11 @@ document.getElementById('timing-run').onclick=async()=>{
   await wait(()=>win.fixture.analysisContext.currentTime>1.4);win.fixture.emitGap();
   await wait(()=>$('status-text').textContent==='Stopped');
   check($('latency-progress').textContent.includes('interrupted'),'Input gaps during click measurement reject the run');
-  check(Number($('latency-ms').value)===71,'Interrupted measurement preserves prior correction');
+  check(Number($('latency-ms').value)===measured,'Interrupted measurement preserves prior correction');
   win.fixture.mode='synthetic';win.fixture.kind='snare';$('begin-latency').click();
   await wait(()=>$('status-text').textContent==='Listening');
   await wait(()=>$('status-text').textContent==='Stopped');
-  check(!$('latency-progress').textContent.includes('applied') && Number($('latency-ms').value)===71,'Unrelated regular strikes fail calibration without replacing latency');
+  check(!$('latency-progress').textContent.includes('applied') && Number($('latency-ms').value)===measured,'Unrelated regular strikes fail calibration without replacing latency');
   log('DONE — kit calibration, manual timing, gap recovery and measured latency passed. Synthetic input only.');
  }catch(error){log('FAIL '+error.message);log('Recent hits: '+JSON.stringify(win.fixture.hits.slice(-8)));log('Observed gaps: '+JSON.stringify(win.fixture.gaps.slice(-6)));if($('status-text').textContent==='Listening')$('start-stop').click();}
 };

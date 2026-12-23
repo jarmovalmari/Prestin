@@ -91,7 +91,9 @@ document.getElementById('timing-run').onclick=async()=>{
   check(win.fixture.tracks.every(t=>t.readyState==='ended'),'Cancel stops measurement and releases input');
   $('measure-latency').click();$('begin-latency').click();
   await wait(()=>$('status-text').textContent==='Listening');
-  await wait(()=>win.fixture.analysisContext.currentTime>1.4);win.fixture.emitGap();
+  // A real gap can already have stopped the context before injection.
+  await wait(()=>$('status-text').textContent==='Stopped' || win.fixture.analysisContext.currentTime>1.4);
+  if($('status-text').textContent==='Listening')win.fixture.emitGap();
   await wait(()=>$('status-text').textContent==='Stopped');
   check($('latency-progress').textContent.includes('interrupted'),'Input gaps during click measurement reject the run');
   check(Number($('latency-ms').value)===measured,'Interrupted measurement preserves prior correction');

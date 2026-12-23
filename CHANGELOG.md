@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Estimate BPM and timing from microphone onsets with Click off. Prefer the kick and hi-hat as a reference for snare placement.
+- Hide timing judgments when the pulse is unclear. Label estimated timing in the session summary.
+
 ## 0.5.0
 
 - Learn ten frequency bands per instrument during kit calibration. Check isolated variation before testing all pairs and triples. Require independent evidence for each additional lane.

@@ -1,5 +1,5 @@
-import { spectrum } from './overlap.js?v=0.5.0';
-import { clickSimilarity } from './click-filter.js?v=0.5.0';
+import { spectrum } from './overlap.js?v=0.6.0';
+import { clickSimilarity } from './click-filter.js?v=0.6.0';
 // A short, gain-normalized timbre/shape fingerprint. No audio leaves the worklet.
 export function extractFeatures(samples, sampleRate) {
   const coefficients = [180, 900, 3500].map(hz => 1 - Math.exp(-2 * Math.PI * hz / sampleRate));

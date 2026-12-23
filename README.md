@@ -8,7 +8,9 @@ A local-first acoustic drum practice tool for iPhone Safari.
 
 The main view has hi-hat, snare, and bass-drum lanes in that order. Each detected, matched hit is a dot. Clipped and uncertain hits stay visible as hollow dots; unclassified events have a separate lane only when needed. With the optional click enabled, dots accumulate around a timing center; a smoothed distribution shows the last 32 matched hits per lane, up to 30 seconds. A narrow group means consistent placement. Its position indicates ahead/behind relative to the click after latency correction. The curve is computed from observations, not a fitted or simulated Gaussian.
 
-The click is scheduled on the audio clock, with adjustable BPM and quarter/eighth/triplet/sixteenth grids. It is not a free-playing BPM estimator. Without the click, lanes show activity only and give no timing judgment.
+The click is scheduled on the audio clock, with adjustable BPM and quarter/eighth/triplet/sixteenth grids. With Click off, choose the subdivision you play and start a steady groove. Auto BPM estimates the pulse from your hits. Once enough kick or hi-hat strikes are available, the snare lane measures against that pulse. Otherwise the estimate uses your overall playing. A small spread means consistent placement, even when the snare sits behind the pulse.
+
+The estimate can land at half or double tempo. When the pulse is unclear the lanes show activity only. Shared attacks have one timestamp, so they do not count toward individual timing statistics.
 
 ## Simultaneous hits
 

@@ -48,7 +48,7 @@ export class AudioCapture {
       await resumed;
       if (cancelled()) throw new DOMException('Cancelled', 'AbortError');
       if (!context.audioWorklet) throw new Error('AudioWorklet is unavailable. Try opening the published page directly in Safari.');
-      await context.audioWorklet.addModule(new URL('./processor.js?v=0.5.0', import.meta.url));
+      await context.audioWorklet.addModule(new URL('./processor.js?v=0.6.0', import.meta.url));
       if (cancelled()) throw new DOMException('Cancelled', 'AbortError');
       if (context.state !== 'running') throw new Error('Audio was interrupted during startup. Tap Start listening to retry.');
       const track = stream.getAudioTracks()[0];

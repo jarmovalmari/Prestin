@@ -68,3 +68,5 @@ input[type=number] { width:68px; font-variant-numeric:tabular-nums; }select { ma
 .unknown h2 { color: #b8bec3; }
 .pad canvas { height: 240px; }
 .lane[hidden], #kit-controls[hidden] { display: none; }
+
+#auto-tempo { font-size: 1.05rem; font-weight: 650; font-variant-numeric: tabular-nums; }

@@ -44,7 +44,13 @@ navigator.mediaDevices.getUserMedia = async constraints => {
     fixture.kind = kind;
     if (source) { source.stop(); source.disconnect(); }
     const buffer = context.createBuffer(1, context.sampleRate * 6, context.sampleRate), samples = buffer.getChannelData(0);
-    for (let hit = 0; hit < (['loopback','speaker'].includes(fixture.mode) ? 0 : 10); hit++) {
+    if(kind==='groove'){
+      for(let i=0;i<22;i++){
+        const snare=i%4===2, time=.18+i*.25+(snare?.036:0);
+        samples.set(drumSignal(snare?'snare':i%4?'hat':'kick',context.sampleRate,.4,31+i),Math.round(time*context.sampleRate));
+      }
+    }
+    for (let hit = 0; hit < (kind==='groove'||['loopback','speaker'].includes(fixture.mode) ? 0 : 10); hit++) {
       const start = Math.round((.25 + .5 * hit) * context.sampleRate);
       if(kind==='chords'){
         const pattern=[['kick'],['kick'],['kick','snare'],['kick','hat'],['snare','hat'],['kick','snare','hat']];

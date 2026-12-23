@@ -1,15 +1,16 @@
-import { trainSpectra } from './dsp/overlap.js?v=0.5.0';
-import { isSpeakerClick } from './dsp/click-filter.js?v=0.5.0';
-import { LatencyMeasurement, loadLatency, saveLatency, validLatency } from './model/latency.js?v=0.5.0';
-import { AudioCapture, microphoneError } from './audio/capture.js?v=0.5.0';
-import { Metronome } from './audio/metronome.js?v=0.5.0';
-import { amplitudeToDb, relativeIntensity } from './dsp/onset-detector.js?v=0.5.0';
-import { classifyHit, trainKit, INSTRUMENTS } from './dsp/classifier.js?v=0.5.0';
-import { TimingReference, laneStats } from './model/timing.js?v=0.5.0';
-import { loadKit, saveKit } from './model/kit.js?v=0.5.0';
-import { Session, formatDuration } from './model/session.js?v=0.5.0';
-import { readSensitivity, saveSensitivity, readHistory, saveSummary, clearHistory } from './model/storage.js?v=0.5.0';
-import { TimingView } from './ui/timing-view.js?v=0.5.0';
+import { PulseTracker } from './model/pulse.js?v=0.6.0';
+import { trainSpectra } from './dsp/overlap.js?v=0.6.0';
+import { isSpeakerClick } from './dsp/click-filter.js?v=0.6.0';
+import { LatencyMeasurement, loadLatency, saveLatency, validLatency } from './model/latency.js?v=0.6.0';
+import { AudioCapture, microphoneError } from './audio/capture.js?v=0.6.0';
+import { Metronome } from './audio/metronome.js?v=0.6.0';
+import { amplitudeToDb, relativeIntensity } from './dsp/onset-detector.js?v=0.6.0';
+import { classifyHit, trainKit, INSTRUMENTS } from './dsp/classifier.js?v=0.6.0';
+import { TimingReference, laneStats } from './model/timing.js?v=0.6.0';
+import { loadKit, saveKit } from './model/kit.js?v=0.6.0';
+import { Session, formatDuration } from './model/session.js?v=0.6.0';
+import { readSensitivity, saveSensitivity, readHistory, saveSummary, clearHistory } from './model/storage.js?v=0.6.0';
+import { TimingView } from './ui/timing-view.js?v=0.6.0';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
@@ -19,7 +20,7 @@ const view = new TimingView(Object.fromEntries(displayInstruments.map(id => [id,
 let state = 'idle', session = null, lastSummary = null, frozenAudioTime = 0;
 let level = 0, clipUntil = 0, lastHeartbeat = 0, renderAt = 0, recoveryUntil = 0;
 let wakeLock = null, actionGeneration = 0, recent = [], unknownCount = 0;
-let reference = null, metronome = null, kit = loadKit(), calibration = null, listenMode = 'play';
+let pulse = null, reference = null, metronome = null, kit = loadKit(), calibration = null, listenMode = 'play';
 let practiceMode = 'kit', ignoredClicks = 0;
 let sensitivity = readSensitivity();
 let latency = loadLatency(), latencyMeasurement = null;
@@ -54,9 +55,13 @@ async function requestWakeLock(generation) {
 }
 function recover(message) { text('recovery-status', message); recoveryUntil = performance.now() + 4000; }
 function prepareReference() {
-  metronome?.stop(); reference = null; recent = [];
+  metronome?.stop(); reference = null; pulse = null; recent = [];
   if (state === 'listening' && listenMode === 'play') capture.setMusicMix(!$('click-enabled').checked);
-  if (state !== 'listening' || calibration || listenMode === 'latency' || !$('click-enabled').checked) return;
+  if (state !== 'listening' || listenMode !== 'play') return;
+  if (!$('click-enabled').checked) {
+    pulse = new PulseTracker(Number($('subdivision').value));
+    return;
+  }
   const bpm = Number($('bpm').value), subdivision = Number($('subdivision').value);
   if (!Number.isFinite(bpm) || bpm < 40 || bpm > 240) { showMessage('Choose a BPM from 40 to 240.'); return; }
   reference = new TimingReference({ bpm, subdivision, epoch: capture.time + .25, latencyMs: latency.ms });
@@ -104,7 +109,8 @@ async function stop(reason = '') {
     lastSummary.practiceMode = practiceMode; lastSummary.filteredClicks = ignoredClicks;
     lastSummary.metronomeGaps = session.metronomeGaps ?? 0;
     lastSummary.timing = reference ? { bpm: reference.bpm, subdivision: reference.subdivision,
-      latencyMs: latency.ms, latencySource: latency.source,
+      ...(reference.auto ? { source:reference.source, estimated:true } :
+        { source:'click', latencyMs: latency.ms, latencySource: latency.source }),
       toleranceMs: Number($('tolerance').value), window: 'Last 32 hits per lane, up to 30 seconds; current reference only',
       lanes: Object.fromEntries(displayInstruments.map(id => [id, laneStats(laneEvents(id), Number($('tolerance').value))])) } : null;
     const saved = saveSummary(lastSummary);
@@ -127,11 +133,22 @@ function onAudio(data) {
     text('intensity', String(Math.round(relativeIntensity(data.peak))));
     if (latencyMeasurement) { latencyMeasurement.add(data); return; }
     if (calibration) { collectCalibration(data); return; }
-    if (practiceMode === 'pad' && isSpeakerClick(data, reference)) { ignoredClicks++; return; }
+    if (!pulse && practiceMode === 'pad' && isSpeakerClick(data, reference)) { ignoredClicks++; return; }
     const mode = $('label-mode').value;
     const result = practiceMode === 'pad' ? { instruments:['pad'], reason:'single-source' } :
       mode === 'auto' ? classifyHit(data.features, kit, data.clipped, data.attackBands, data.spectrum) : { instruments:[mode], reason:'manual' };
-    const deviation = reference ? reference.deviation(data.time) : null;
+    // Score against the previous prediction. The current stroke must not
+    // pull its own timing error toward zero.
+    let deviation = reference ? reference.deviation(data.time) : null;
+    if (pulse) {
+      const next = pulse.add(data.time, result.instruments, data.clipped);
+      if (!next || !reference || next.source !== reference.source ||
+          Math.abs(next.bpm / reference.bpm - 1) > .05) {
+        for (const e of recent) e.deviation = null;
+        deviation = null;
+      }
+      reference = next;
+    }
     const timingReliable = !data.clipped && result.reason !== 'possible-overlap' && result.instruments[0] !== 'unknown';
     const event = { ...data, ...result, deviation, timingReliable };
     session.addHit(event);
@@ -158,6 +175,7 @@ function onAudio(data) {
     } else recover('Input recovered');
   } else if (data.type === 'input-muted') {
     recent = [];
+    if (pulse) prepareReference();
     if (latencyMeasurement) { text('latency-progress', 'Input muted. Retry the measurement.'); void stop(); return; }
     recover('Waiting for input…');
   } else if (data.type === 'input-resumed') { recover('Input resumed'); }
@@ -206,7 +224,7 @@ $('latency-ms').addEventListener('change', () => {
   latency = { ms, source:'manual' };
   const saved = saveLatency(latency, undefined, practiceMode);
   // Recalculate the visible window against the same click epoch; never shift the click.
-  if (reference) { reference.latencyMs = ms; for (const e of recent) e.deviation = reference.deviation(e.time); }
+  if (reference && !reference.auto) { reference.latencyMs = ms; for (const e of recent) e.deviation = reference.deviation(e.time); }
   showMessage(saved ? '' : 'Latency changed for this visit. Browser storage could not save it.');
 });
 $('measure-latency').addEventListener('click', () => {
@@ -224,7 +242,7 @@ async function finishLatency() {
   text('latency-progress', `${latency.ms} ms applied · ${result.matched} clicks · spread ${result.spreadMs} ms${saved ? '' : ' · not saved'}`);
 }
 for (const id of ['click-enabled', 'bpm', 'subdivision']) $(id).addEventListener('change', () => { showMessage(''); prepareReference(); });
-$('label-mode').addEventListener('change', () => { recent = []; updateKitStatus(); });
+$('label-mode').addEventListener('change', () => { recent = []; if (pulse) prepareReference(); updateKitStatus(); });
 $('tolerance').addEventListener('change', () => { const n = Number($('tolerance').value); $('tolerance').value = Number.isFinite(n) ? Math.min(50, Math.max(5, n)) : 20; });
 $('sensitivity').addEventListener('input', event => {
   sensitivity = Number(event.target.value); $('sensitivity-value').value = sensitivity;
@@ -260,6 +278,10 @@ function render(now) {
   if (now - renderAt < 1000 / 30 || document.hidden) return; renderAt = now;
   const listening = state === 'listening', audioTime = listening ? capture.time : frozenAudioTime;
   if (listening) trimRecent(audioTime);
+  if (listening && pulse) {
+    pulse.expire(audioTime);
+    reference = pulse.reference;
+  }
   $('unknown-row').hidden = practiceMode === 'pad' || !recent.some(e => e.instrument === 'unknown');
   if (listening && latencyMeasurement && audioTime > latencyMeasurement.end) void finishLatency();
   const tolerance = Number($('tolerance').value) || 20;
@@ -268,7 +290,14 @@ function render(now) {
   text('hit-count', String(session?.count ?? 0)); text('unknown-count', `${unknownCount} unclassified`);
   const range = reference ? Math.round(Math.min(120, reference.step * 500)) : 0;
   text('axis-left', reference ? `Ahead · −${range} ms` : 'Recent hits'); text('axis-center', reference ? `Center ±${tolerance} ms` : ''); text('axis-right', reference ? `+${range} ms · Behind` : 'Now');
-  text('reference-label', reference ? `${latency.ms} ms · ${latency.source}` : $('click-enabled').checked ? 'Click on · start to measure' : 'Click off · activity only');
+  const auto = !$('click-enabled').checked;
+  $('click-tempo').hidden = auto;
+  $('click-latency').hidden = auto;
+  $('auto-tempo').hidden = !auto;
+  text('auto-tempo', reference?.auto ? `≈${Math.round(reference.bpm)} BPM` : 'Auto BPM');
+  text('reference-label', auto ? (reference?.auto ? (reference.source === 'kick/hat' ?
+    'Relative to kick + hi-hat' : 'Relative to your playing') : listening && pulse ?
+    'Finding pulse…' : 'Tempo from playing') : reference ? `${latency.ms} ms · ${latency.source}` : 'Click on · start to measure');
   for (const id of displayInstruments) {
     const events = laneEvents(id), stats = reference ? laneStats(events, tolerance) : null;
     let label = events.length ? `${events.length} hits` : '—';
@@ -288,7 +317,7 @@ function render(now) {
   if (listening && now - lastHeartbeat > 5000) void stop('No microphone input for 5 seconds. Check the audio route and try again.');
 }
 $('practice-mode').addEventListener('change', () => {
-  practiceMode = $('practice-mode').value; recent = []; reference = null;
+  practiceMode = $('practice-mode').value; recent = []; reference = null; pulse = null;
   latency = loadLatency(undefined, practiceMode); $('latency-ms').value = latency.ms;
   $('headphone-latency').hidden = practiceMode === 'pad';
   $('latency-calibration').hidden = true;

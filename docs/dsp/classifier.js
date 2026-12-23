@@ -1,4 +1,4 @@
-import { matchSpectra, validSpectra } from './overlap.js?v=0.5.0';
+import { matchSpectra, validSpectra } from './overlap.js?v=0.6.0';
 export const INSTRUMENTS = ['kick', 'snare', 'hat'];
 const WEIGHTS = [2, 2, 2, 2, 1, 1, 1, 1];
 export const validFeatures = f => Array.isArray(f) && f.length === 8 && f.every(x => Number.isFinite(x) && x >= 0 && x <= 1);

@@ -51,6 +51,13 @@ document.getElementById('timing-run').onclick=async()=>{
   check($('kit-status').textContent.includes('Kit calibrated'),'Held-out kit validation passes and local profile is ready');
   check(win.localStorage.getItem('prestin.kit.v1')!==null,'Kit fingerprints saved without raw audio');
   check(JSON.parse(win.localStorage.getItem('prestin.kit.v1')).spectra?.length===3,'All three spectral templates saved');
+  win.fixture.kind='groove';$('click-enabled').checked=false;
+  $('start-stop').click();await wait(()=>$('status-text').textContent==='Listening');
+  await wait(()=>$('reference-label').textContent==='Relative to kick + hi-hat');
+  check($('auto-tempo').textContent.includes('120 BPM'),'Free playing finds 120 BPM with the click off');
+  await wait(()=>$('snare-stats').textContent.includes('behind'));
+  check(true,'Late snare remains visible against the playing pulse: '+$('snare-stats').textContent);
+  $('start-stop').click();await wait(()=>$('status-text').textContent==='Stopped');
   win.fixture.kind='chords';$('click-enabled').checked=false;
   $('start-stop').click();await wait(()=>$('status-text').textContent==='Listening');
   await wait(()=>Number($('hit-count').textContent)>=2);

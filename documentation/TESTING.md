@@ -85,3 +85,9 @@ The synthetic browser fixture is outside the deployed docs/ directory. It substi
 ## 0.5 simultaneous detection
 
 Synthetic tests cover isolated strokes, each pair and all three instruments at 44.1 and 48 kHz, with zero and 2 ms offsets. Separate kick fixtures vary pitch and beater amplitude. The browser test calibrates through the worklet, checks two isolated kicks produce no snare, then verifies five kick, three snare and three hat observations across six attacks. Actual drum, room, saturation and relative-level behavior remain unverified.
+
+## 0.6.0 automatic pulse
+
+Run `npm test` and the browser timing and calibration checks. The generated groove should show approximately 120 BPM with Click off and a snare 36 ms behind. Check that the isolated kick and simultaneous hit tests still pass.
+
+On iPhone, calibrate the kit and play steady eighths with music in headphones. Compare centered, deliberately early and deliberately late backbeats. Leave space around some snares so they have independent timestamps. Check that spread grows with inconsistent placement. Rest for two seconds and confirm the estimate clears. Resume at another tempo. Record any half-time or double-time readings separately from placement errors. The track is outside the measurement.

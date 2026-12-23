@@ -12,7 +12,7 @@ v0.2 ships an initial calibration flow with held-out examples, local profiles, a
 
 ## Next: free-playing pulse and richer timing reference
 
-Implement tempo candidates with half/double-time ambiguity and an uncertain/no-pulse state. Evaluate syncopation, swing, fills, tempo changes, and rests. Only then add current/average BPM, stability, drift, and history.
+Validate automatic pulse tracking and half/double-time ambiguity on acoustic recordings. Evaluate syncopation, swing, fills, tempo changes, and rests. Only then add current/average BPM, stability, drift, and history.
 
 v0.2 includes an optional audio-clock metronome and subdivision grids. Extend this to time signatures and richer accents. UI timers may refill the scheduler but cannot schedule beats themselves. Measure output/input latency and headphone routing before offering microtiming comparisons. Without a valid reference, never show song-relative early/late measurements.
 
